@@ -69,7 +69,6 @@ body {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.25rem;
-  font-stretch: 85%;
   letter-spacing: -0.01em;
   color: var(--note-deep);
   text-decoration: none;
@@ -109,10 +108,9 @@ body {
 .headline {
   font-family: var(--font-display);
   font-weight: 700;
-  font-stretch: 80%;
   font-size: clamp(2.25rem, 6.4vw, 4.5rem);
   line-height: 0.98;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
   margin: 0 0 2rem;
   max-width: 14ch;
   text-wrap: balance;
@@ -183,7 +181,6 @@ body {
   position: relative;
   font-family: var(--font-display);
   font-weight: 700;
-  font-stretch: 85%;
   font-size: 1.375rem;
   color: var(--muted);
   padding-bottom: 0.25rem;
@@ -336,11 +333,10 @@ fieldset.corridors {
 .note-figure {
   display: block;
   font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 75%;
+  font-weight: 700;
   font-size: clamp(3.5rem, 13vw, 9.5rem);
   line-height: 0.9;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
   margin: 0.5rem 0 1rem;
   font-variant-numeric: tabular-nums;
 }
@@ -377,7 +373,6 @@ fieldset.corridors {
 .board-head h2 {
   font-family: var(--font-display);
   font-weight: 700;
-  font-stretch: 85%;
   font-size: 1.75rem;
   letter-spacing: -0.015em;
   margin: 0;
@@ -467,7 +462,6 @@ button.link {
 .received {
   font-family: var(--font-display);
   font-weight: 700;
-  font-stretch: 85%;
   font-size: 1.5rem;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;

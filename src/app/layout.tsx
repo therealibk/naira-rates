@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
 import "./globals.css";
 
 // latin-ext carries the naira sign (₦), which appears above the fold, so it is preloaded too.
-const display = Bricolage_Grotesque({
+const display = IBM_Plex_Sans_Condensed({
   variable: "--font-display",
   subsets: ["latin", "latin-ext"],
-  axes: ["wdth", "opsz"],
+  weight: "700",
 });
 
 const sans = IBM_Plex_Sans({
