@@ -60,4 +60,4 @@ Every rate on the page is read automatically; nothing is entered by hand. Provid
 
 ## Photo
 
-The hands-and-phone photo is by Olumide Bamgbelu, from Unsplash (https://unsplash.com/photos/Ciba8rvHYng), used under the Unsplash licence.
+The hero photo (a woman smiling at her phone) is Pexels photo 33837432, taken from benchmarked.ng's media library.

@@ -12,24 +12,21 @@ export default function Home() {
 
       <main className="shell">
         <section className="hero">
-          <h1 className="headline">Who gives your family the most naira today?</h1>
-          <RateBoard />
-        </section>
-
-        <figure className="photo-band">
           {/* Static export: next/image can't resize here, so both sizes are listed by hand. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/images/hands-phone-1000.jpg"
-            srcSet="/images/hands-phone-1000.jpg 1000w, /images/hands-phone-2000.jpg 2000w"
+            className="hero-photo"
+            src="/images/woman-phone-700.jpg"
+            srcSet="/images/woman-phone-700.jpg 700w, /images/woman-phone-1400.jpg 1400w"
             sizes="(max-width: 1200px) 100vw, 1200px"
-            width={2000}
-            height={1333}
-            loading="lazy"
-            decoding="async"
-            alt="Close-up of hands holding a phone, with bright patterned fabric behind"
+            width={1400}
+            height={2100}
+            fetchPriority="high"
+            alt="A woman smiling at her phone"
           />
-        </figure>
+          <h1 className="headline">Who gives your family the most naira today?</h1>
+          <RateBoard />
+        </section>
 
         <footer className="fine">
           <div>

@@ -2,7 +2,7 @@
 
 /*
  * Corner radii: interactive controls and tags are full pills (999px); the hero note
- * and the photo band are 1.5rem. Nothing else is rounded.
+ * and the hero photo are 1.5rem. Nothing else is rounded.
  */
 :root {
   --paper: #f1f4ee;
@@ -522,30 +522,24 @@ button.link {
   color: var(--warn);
 }
 
-/* ---------- Photo band ---------- */
+/* ---------- Hero photo ---------- */
 
-.photo-band {
-  margin: 3rem 0 0;
-}
-
-.photo-band img {
+.hero-photo {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 21 / 8;
+  height: clamp(15rem, 46vh, 28rem);
   object-fit: cover;
-  object-position: 60% 45%;
+  object-position: 50% 44%;
   border-radius: 1.5rem;
   background: var(--paper-deep);
+  margin-bottom: 2rem;
 }
 
 @media (max-width: 760px) {
-  .photo-band {
-    margin-top: 2rem;
-  }
-
-  .photo-band img {
-    aspect-ratio: 3 / 2;
+  .hero-photo {
+    height: auto;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 1.5rem;
   }
 }
 
