@@ -12,7 +12,6 @@ import {
   type RatesResult,
 } from "@/lib/currencies";
 import { Guilloche } from "./Guilloche";
-import { RateHistory } from "./RateHistory";
 
 const POLL_MS = 60_000;
 // Relative so it works at a domain root or in a subfolder; set NEXT_PUBLIC_API_BASE for local dev.
@@ -397,8 +396,6 @@ export function RateBoard() {
           </p>
         )}
       </section>
-
-      <RateHistory currency={currency} />
     </>
   );
 }
