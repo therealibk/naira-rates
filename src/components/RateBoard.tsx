@@ -193,7 +193,7 @@ export function RateBoard() {
             checked={mode === "send"}
             onChange={() => switchMode("send")}
           />
-          I&apos;m sending
+          Amount you send
         </label>
         <label>
           <input
@@ -203,7 +203,7 @@ export function RateBoard() {
             checked={mode === "receive"}
             onChange={() => switchMode("receive")}
           />
-          They should get
+          Amount they get
         </label>
       </fieldset>
 
@@ -213,7 +213,7 @@ export function RateBoard() {
           <input
             inputMode="numeric"
             autoComplete="off"
-            aria-label={mode === "send" ? `Amount you send in ${currency}` : "Naira they should receive"}
+            aria-label={mode === "send" ? `Amount you send, in ${currency}` : "Amount they get, in naira"}
             value={displayAmount}
             onChange={(e) => setAmountText(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8))}
           />

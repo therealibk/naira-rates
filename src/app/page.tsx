@@ -8,7 +8,6 @@ export default function Home() {
         <Link className="wordmark" href="/">
           Naira Rates
         </Link>
-        <span className="live">UK, US and Canada to Nigeria</span>
       </header>
 
       <main className="shell">
