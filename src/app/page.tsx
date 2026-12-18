@@ -21,17 +21,18 @@ export default function Home() {
           <div>
             <h3>How these rates are checked</h3>
             <p>
-              Rates come from each provider&apos;s public price calculator and refresh every couple of
-              minutes. Some providers are checked through Wise&apos;s public comparison feed, which
-              updates them less often, so each row shows when its rate was last checked.
+              Rates are read from each provider&apos;s public website or rate feed and refresh every
+              couple of minutes. Western Union and Xoom come through Wise&apos;s public comparison feed,
+              which updates them less often, so each row shows when its rate was last checked.
             </p>
           </div>
           <div>
             <h3>What the amounts include</h3>
             <p>
               &ldquo;You pay&rdquo; is the total you send, fee included. &ldquo;They get&rdquo; is the
-              naira that lands after the fee, at the standard rate. New-customer offers are noted under
-              the provider but not used for the ranking.
+              naira that lands after the fee, at the standard rate. Pesa and Taptap Send don&apos;t
+              publish a fee, so they show &ldquo;No fee listed&rdquo; and count as fee-free. New-customer
+              offers are noted under the provider but not used for the ranking.
             </p>
           </div>
           <div>

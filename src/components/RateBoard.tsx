@@ -123,7 +123,7 @@ export function RateBoard() {
         }
       } catch (e) {
         if (!cancelled && (e as Error).name !== "AbortError") {
-          setError("Rates could not be refreshed. Showing the last ones we have; trying again in a minute.");
+          setError("Couldn't refresh the rates. Showing the last ones we have and trying again in a minute.");
         }
       } finally {
         if (!cancelled) setBusy(false);
@@ -185,7 +185,7 @@ export function RateBoard() {
   return (
     <>
       <fieldset className="modes">
-        <legend className="sr-only">What do you know?</legend>
+        <legend className="sr-only">Choose which amount to enter</legend>
         <label>
           <input
             type="radio"

@@ -222,7 +222,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
       </div>
 
       {status === "error" && !fresh ? (
-        <p className="alert">Rate history didn&apos;t load. It will try again in a few minutes.</p>
+        <p className="alert">Rate history didn&apos;t load. It will try again in 15 minutes.</p>
       ) : !fresh ? (
         <p className="empty">Loading rate history…</p>
       ) : !enough ? (
@@ -238,7 +238,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
               {Math.abs(midChange) < 0.005
                 ? `unchanged over the last ${range.label}`
                 : `${midChange > 0 ? "up" : "down"} ${Math.abs(midChange).toFixed(2)}% over the last ${range.label}`}
-              . Higher means more naira for every {meta.symbol}1.
+              .
             </p>
           )}
 
