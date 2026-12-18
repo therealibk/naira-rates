@@ -1,0 +1,370 @@
+<?php
+/**
+ * Shared code for the Naira Rates API: provider fetching, ranking, disk cache and rate history.
+ * Used by rates.php (live quotes), history.php (chart data) and cron.php (scheduled readings).
+ */
+
+declare(strict_types=1);
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
+// Errors go to the server log, never into the JSON.
+ini_set('display_errors', '0');
+
+const CACHE_TTL = 120;
+const HTTP_TIMEOUT = 8;
+const CURRENCIES = ['GBP' => 'gb', 'USD' => 'us', 'CAD' => 'ca'];
+const LIMITS = [
+    'send' => ['min' => 10, 'max' => 10000, 'fallback' => 500],
+    'receive' => ['min' => 10000, 'max' => 20000000, 'fallback' => 1000000],
+];
+/** Mid-market is stored in history under this name. */
+const MID_MARKET = 'Mid-market';
+/** History readings older than this are deleted. */
+const HISTORY_KEEP_DAYS = 180;
+
+// Listed under "not compared yet" whenever there is no live rate for them.
+// Sendwave is used when it answers, but it blocks requests from hosting servers.
+const WATCHED = [
+    ['name' => 'Sendwave', 'url' => 'https://www.sendwave.com'],
+    ['name' => 'LemFi', 'url' => 'https://lemfi.com'],
+    ['name' => 'Remitly', 'url' => 'https://www.remitly.com'],
+    ['name' => 'Monzo', 'url' => 'https://monzo.com'],
+    ['name' => 'Revolut', 'url' => 'https://www.revolut.com'],
+];
+
+function data_dir(): string
+{
+    $dir = __DIR__ . '/data';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+function cache_dir(): string
+{
+    $dir = __DIR__ . '/cache';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+function cache_get(string $key, int $ttl): ?string
+{
+    $file = cache_dir() . '/' . sha1($key) . '.json';
+    if (is_file($file) && time() - filemtime($file) < $ttl) {
+        $data = file_get_contents($file);
+        return $data === false ? null : $data;
+    }
+    return null;
+}
+
+function cache_put(string $key, string $value): void
+{
+    @file_put_contents(cache_dir() . '/' . sha1($key) . '.json', $value, LOCK_EX);
+}
+
+function cache_prune(): void
+{
+    foreach (glob(cache_dir() . '/*.json') ?: [] as $f) {
+        if (time() - filemtime($f) > 3600) {
+            @unlink($f);
+        }
+    }
+}
+
+function json_out(string $body, int $maxAge = 60): never
+{
+    header('Content-Type: application/json; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header("Cache-Control: public, max-age=$maxAge");
+    if (getenv('NAIRA_RATES_DEV')) {
+        header('Access-Control-Allow-Origin: *');
+    }
+    echo $body;
+    exit;
+}
+
+function fail(int $status, string $message): never
+{
+    http_response_code($status);
+    json_out((string) json_encode(['error' => $message]), 0);
+}
+
+/**
+ * Fetches several URLs at once. Bodies of amount-independent sources are cached per URL.
+ *
+ * @param array<string, array{url: string, headers?: string[], shared?: bool}> $requests
+ * @return array<string, string|null> body per key, null on failure
+ */
+function fetch_all(array $requests): array
+{
+    $out = [];
+    $mh = curl_multi_init();
+    $handles = [];
+    foreach ($requests as $key => $req) {
+        if (!empty($req['shared']) && ($hit = cache_get('raw:' . $req['url'], CACHE_TTL)) !== null) {
+            $out[$key] = $hit;
+            continue;
+        }
+        $ch = curl_init($req['url']);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_TIMEOUT => HTTP_TIMEOUT,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_ENCODING => '',
+            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json, text/html'], $req['headers'] ?? []),
+        ]);
+        curl_multi_add_handle($mh, $ch);
+        $handles[$key] = $ch;
+    }
+    do {
+        $status = curl_multi_exec($mh, $running);
+        if ($running) {
+            curl_multi_select($mh, 1.0);
+        }
+    } while ($running && $status === CURLM_OK);
+
+    foreach ($handles as $key => $ch) {
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $body = curl_multi_getcontent($ch);
+        $ok = $code >= 200 && $code < 300 && is_string($body) && $body !== '';
+        $out[$key] = $ok ? $body : null;
+        if ($ok && !empty($requests[$key]['shared'])) {
+            cache_put('raw:' . $requests[$key]['url'], $body);
+        }
+        curl_multi_remove_handle($mh, $ch);
+    }
+    curl_multi_close($mh);
+    return $out;
+}
+
+/** Builds a quote from a rate and fee, deriving the other side of the transfer. */
+function make_quote(string $mode, int $amount, string $provider, float $rate, ?float $fee, string $checkedAt, string $source, ?string $note = null): array
+{
+    $f = $fee ?? 0.0;
+    $q = [
+        'provider' => $provider,
+        'rate' => $rate,
+        'fee' => $fee,
+        'received' => $mode === 'send' ? max(0, $amount - $f) * $rate : (float) $amount,
+        'pay' => $mode === 'send' ? (float) $amount : $amount / $rate + $f,
+        'checkedAt' => $checkedAt,
+        'source' => $source,
+    ];
+    if ($note !== null) {
+        $q['note'] = $note;
+    }
+    return $q;
+}
+
+/**
+ * Fetches every provider for one corridor and returns the ranked result.
+ *
+ * @return array{currency: string, mode: string, amount: int, midMarket: ?float, quotes: array, failed: array, missing: array, fetchedAt: string}
+ */
+function collect_rates(string $from, string $mode, int $amount): array
+{
+    $iso2 = CURRENCIES[$from];
+    $lemfiLocale = ['GBP' => 'en-gb', 'USD' => 'en-us', 'CAD' => 'en-ca'][$from];
+    $wiseParam = $mode === 'send' ? "sendAmount=$amount" : "recipientGetsAmount=$amount";
+    $swType = $mode === 'send' ? 'SEND' : 'RECEIVE';
+
+    $bodies = fetch_all([
+        'wise' => ['url' => "https://api.wise.com/v4/comparisons/?sourceCurrency=$from&targetCurrency=NGN&$wiseParam"],
+        'sendwave' => ['url' => "https://app.sendwave.com/v2/pricing-public?amountType=$swType&receiveCurrency=NGN&amount=$amount&sendCurrency=$from&sendCountryIso2=$iso2&receiveCountryIso2=ng"],
+        'taptap' => [
+            'url' => 'https://api.taptapsend.com/api/fxRates',
+            'headers' => ['Appian-Version: web/2022-05-03.0', 'X-Device-Id: web', 'X-Device-Model: web'],
+            'shared' => true,
+        ],
+        'pesa' => ['url' => 'https://backend-api.prod.pesapeer.com/v2/public/currency-pairs', 'shared' => true],
+        'lemfi' => ['url' => "https://lemfi.com/$lemfiLocale/exchange-rate/" . strtolower($from) . '-to-ngn', 'shared' => true],
+    ]);
+
+    $now = gmdate('Y-m-d\TH:i:s\Z');
+    $quotes = [];
+    $failed = [];
+    $midMarket = null;
+
+    // Wise comparison feed: Wise, Western Union, Xoom and others.
+    $wise = json_decode((string) $bodies['wise'], true);
+    if (is_array($wise) && isset($wise['providers'])) {
+        foreach ($wise['providers'] as $p) {
+            $q = $p['quotes'][0] ?? null;
+            if (!$q || empty($q['rate'])) {
+                continue;
+            }
+            if (!empty($q['isConsideredMidMarketRate'])) {
+                $midMarket = (float) $q['rate'];
+            }
+            $item = make_quote($mode, $amount, $p['name'], (float) $q['rate'], (float) $q['fee'], (string) $q['dateCollected'], 'Wise comparison');
+            // Prefer Wise's own totals where it gives them.
+            if ($mode === 'send' && isset($q['receivedAmount'])) {
+                $item['received'] = (float) $q['receivedAmount'];
+            }
+            if ($mode === 'receive' && isset($q['sendAmount'])) {
+                $item['pay'] = (float) $q['sendAmount'];
+            }
+            $quotes[] = $item;
+        }
+    } else {
+        $failed[] = 'Wise, Western Union and Xoom';
+    }
+
+    // Sendwave: standard rate, not the new-customer promo.
+    $sw = json_decode((string) $bodies['sendwave'], true);
+    if (is_array($sw) && !empty($sw['baseExchangeRate'])) {
+        $rate = (float) $sw['baseExchangeRate'];
+        $effective = (float) ($sw['effectiveExchangeRate'] ?? 0);
+        $note = (!empty($sw['campaignsApplied']) && $effective > $rate)
+            ? 'New customers get ₦' . number_format($effective, 2) . ' on their first transfer'
+            : null;
+        $quotes[] = make_quote($mode, $amount, 'Sendwave', $rate, (float) $sw['baseFeeAmount'], $now, 'Sendwave', $note);
+    } else {
+        $failed[] = 'Sendwave';
+    }
+
+    // Taptap Send public FX table.
+    $tt = json_decode((string) $bodies['taptap'], true);
+    $ttRate = 0.0;
+    foreach (($tt['availableCountries'] ?? []) as $c) {
+        if (($c['isoCountryCode'] ?? '') === strtoupper($iso2) && ($c['currency'] ?? '') === $from) {
+            foreach ($c['corridors'] as $corridor) {
+                if ($corridor['isoCountryCode'] === 'NG' && $corridor['currency'] === 'NGN') {
+                    $ttRate = (float) $corridor['fxRate'];
+                }
+            }
+        }
+    }
+    if ($ttRate > 0) {
+        $quotes[] = make_quote($mode, $amount, 'Taptap Send', $ttRate, null, $now, 'Taptap Send');
+    } else {
+        $failed[] = 'Taptap Send';
+    }
+
+    // Pesa public currency pairs.
+    $pesa = json_decode((string) $bodies['pesa'], true);
+    $pesaRate = 0.0;
+    foreach ((is_array($pesa) ? $pesa : []) as $pair) {
+        if (($pair['from_currency_code'] ?? '') === $from && ($pair['to_currency_code'] ?? '') === 'NGN' && empty($pair['inverse'])) {
+            $pesaRate = (float) $pair['pesapeer_rate'];
+        }
+    }
+    if ($pesaRate > 0) {
+        $quotes[] = make_quote($mode, $amount, 'Pesa', $pesaRate, null, $now, 'Pesa');
+    } else {
+        $failed[] = 'Pesa';
+    }
+
+    // LemFi: schema.org ExchangeRateSpecification on its public rate page; fee shown as 0.00.
+    $lemfiRate = 0.0;
+    if (preg_match_all('#<script type="application/ld\+json">(.*?)</script>#s', (string) $bodies['lemfi'], $m)) {
+        foreach ($m[1] as $block) {
+            $spec = json_decode($block, true)['mainEntity'] ?? null;
+            if (
+                is_array($spec) && ($spec['@type'] ?? '') === 'ExchangeRateSpecification'
+                && ($spec['currency'] ?? '') === $from
+                && ($spec['currentExchangeRate']['priceCurrency'] ?? '') === 'NGN'
+            ) {
+                $lemfiRate = (float) $spec['currentExchangeRate']['price'];
+                break;
+            }
+        }
+    }
+    if ($lemfiRate > 0) {
+        $quotes[] = make_quote($mode, $amount, 'LemFi', $lemfiRate, 0.0, $now, 'LemFi');
+    } else {
+        $failed[] = 'LemFi';
+    }
+
+    // Mid-market fallback when the Wise feed is down.
+    if ($midMarket === null) {
+        $er = fetch_all(['er' => ['url' => "https://open.er-api.com/v6/latest/$from", 'shared' => true]]);
+        $erData = json_decode((string) $er['er'], true);
+        if (($erData['result'] ?? '') === 'success' && isset($erData['rates']['NGN'])) {
+            $midMarket = (float) $erData['rates']['NGN'];
+        }
+    }
+
+    // One row per provider, best quote kept; then rank.
+    $better = fn(array $a, array $b): bool => $mode === 'send' ? $a['received'] > $b['received'] : $a['pay'] < $b['pay'];
+    $best = [];
+    foreach ($quotes as $q) {
+        if (!isset($best[$q['provider']]) || $better($q, $best[$q['provider']])) {
+            $best[$q['provider']] = $q;
+        }
+    }
+    $ranked = array_values($best);
+    usort($ranked, fn($a, $b) => $mode === 'send' ? $b['received'] <=> $a['received'] : $a['pay'] <=> $b['pay']);
+
+    // A watched provider without a rate is shown as "not compared yet", not as an outage.
+    $failed = array_values(array_diff($failed, array_column(WATCHED, 'name')));
+
+    return [
+        'currency' => $from,
+        'mode' => $mode,
+        'amount' => $amount,
+        'midMarket' => $midMarket,
+        'quotes' => $ranked,
+        'failed' => $failed,
+        'missing' => array_values(array_filter(WATCHED, fn($w) => !isset($best[$w['name']]))),
+        'fetchedAt' => $now,
+    ];
+}
+
+function result_cache_key(string $from, string $mode, int $amount): string
+{
+    return "result:$from:$mode:$amount";
+}
+
+/* ---------- Rate history (SQLite, outside the cache) ---------- */
+
+function history_db(): PDO
+{
+    $db = new PDO('sqlite:' . data_dir() . '/history.sqlite');
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $db->exec('PRAGMA journal_mode = WAL');
+    $db->exec('PRAGMA busy_timeout = 5000');
+    $db->exec(
+        'CREATE TABLE IF NOT EXISTS readings (
+            ts INTEGER NOT NULL,
+            currency TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            rate REAL NOT NULL,
+            fee REAL,
+            PRIMARY KEY (ts, currency, provider)
+        )'
+    );
+    return $db;
+}
+
+/** Stores one reading per live provider (and the mid-market rate) for a corridor. */
+function record_history(PDO $db, int $ts, array $result): int
+{
+    $stmt = $db->prepare('INSERT OR REPLACE INTO readings (ts, currency, provider, rate, fee) VALUES (?, ?, ?, ?, ?)');
+    $n = 0;
+    $db->beginTransaction();
+    foreach ($result['quotes'] as $q) {
+        $stmt->execute([$ts, $result['currency'], $q['provider'], $q['rate'], $q['fee']]);
+        $n++;
+    }
+    if ($result['midMarket']) {
+        $stmt->execute([$ts, $result['currency'], MID_MARKET, $result['midMarket'], null]);
+        $n++;
+    }
+    $db->commit();
+    return $n;
+}
+
+function prune_history(PDO $db): void
+{
+    $db->prepare('DELETE FROM readings WHERE ts < ?')->execute([time() - HISTORY_KEEP_DAYS * 86400]);
+}

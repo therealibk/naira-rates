@@ -1,8 +1,0 @@
-{
-  "_help": "Rates for providers that don't publish one we can read automatically. Copy the rate from the provider's website or app, set updatedAt to when you read it (UTC), upload, done. Rows older than a day are flagged on the site.",
-  "rates": [
-    { "provider": "Remitly", "currency": "GBP", "rate": 1908.77, "fee": 0, "updatedAt": "2026-12-18T19:51:00Z", "note": "New customers get ₦1,941.22 on their first £250" },
-    { "provider": "Remitly", "currency": "USD", "rate": 1478.25, "fee": 0, "updatedAt": "2026-12-18T19:51:00Z" },
-    { "provider": "Remitly", "currency": "CAD", "rate": 1031.16, "fee": 0, "updatedAt": "2026-12-18T19:51:00Z" }
-  ]
-}

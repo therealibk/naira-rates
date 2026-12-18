@@ -4,10 +4,13 @@ Live comparison of money transfer rates from the UK (GBP), US (USD) and Canada (
 
 ## How it runs
 
-A static Next.js export (`out/`) plus one PHP endpoint, `public/api/rates.php`, so it runs on Hostinger shared hosting (PHP, no Node).
+A static Next.js export (`out/`) plus a small PHP API in `public/api/`, so it runs on Hostinger shared hosting (PHP 8.3 with SQLite, no Node).
 
 - `api/rates.php?from=GBP&mode=send&amount=500` fetches every provider in parallel and caches the answer for 2 minutes in `api/cache/`.
-- The page (`src/components/RateBoard.tsx`) calls it on load, when the amount or corridor changes, and every 60 seconds.
+- `api/cron.php` runs every 15 minutes from cron. It saves one reading per provider and currency to `api/data/history.sqlite` (kept 180 days) and refreshes the cached default view.
+- `api/history.php?from=GBP&days=7` serves that history (1, 7 or 30 days) for the chart.
+- `api/lib.php` holds the shared code. It, `cron.php` and `api/data/` are blocked from the web.
+- The page (`src/components/RateBoard.tsx`, `RateHistory.tsx`) calls the API on load, when the amount or corridor changes, and every 60 seconds.
 
 ## Develop
 
@@ -26,6 +29,12 @@ npm run build
 npm run deploy -- yourdomain.com
 ```
 
+Then add the cron job in hPanel → Advanced → Cron Jobs, every 15 minutes (`*/15 * * * *`):
+
+```
+/usr/bin/php /home/<user>/domains/yourdomain.com/public_html/api/cron.php
+```
+
 The script reads the server login from `.deploy.env` (gitignored; see the top of `scripts/deploy.sh`), backs up the folder to `~/backups/naira-rates-<time>` on the server, and refuses to deploy into a folder holding WordPress or another site.
 
 ## Sources
@@ -41,9 +50,9 @@ The script reads the server login from `.deploy.env` (gitignored; see the top of
 
 These are unofficial public endpoints and can change without notice.
 
-## Hand-entered rates
+## Not compared
 
-Remitly blocks automated requests and Monzo shows rates only in its app, so Remitly's rates are entered by hand in `public/api/manual-rates.json` (edit, then redeploy or upload that one file). Each entry joins the ranking with its own "checked" time. Revolut is listed but not compared: naira is not one of its exchange currencies. Providers without a rate are listed under the table as "not compared yet".
+Every rate on the page is read automatically; nothing is entered by hand. Providers without a readable rate are listed under the table as "not compared yet": Remitly (blocks automated requests), Monzo (rates only in its app) and Revolut (naira isn't one of its exchange currencies). Sendwave and LemFi join that list whenever they don't answer; Sendwave blocks requests from hosting servers, so on Hostinger it usually sits there.
 
 ## Both directions
 
