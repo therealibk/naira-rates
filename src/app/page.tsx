@@ -16,6 +16,31 @@ export default function Home() {
           <RateBoard />
         </section>
 
+        <figure className="photo-band">
+          {/* Static export: next/image can't resize here, so both sizes are listed by hand. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hands-phone-1000.jpg"
+            srcSet="/images/hands-phone-1000.jpg 1000w, /images/hands-phone-2000.jpg 2000w"
+            sizes="(max-width: 1200px) 100vw, 1200px"
+            width={2000}
+            height={1333}
+            loading="lazy"
+            decoding="async"
+            alt="Close-up of hands holding a phone, with bright patterned fabric behind"
+          />
+          <figcaption>
+            Photo by{" "}
+            <a href="https://unsplash.com/@brandbymide" rel="noopener">
+              Olumide Bamgbelu
+            </a>{" "}
+            on{" "}
+            <a href="https://unsplash.com/photos/Ciba8rvHYng" rel="noopener">
+              Unsplash
+            </a>
+          </figcaption>
+        </figure>
+
         <footer className="fine">
           <div>
             <h3>How these rates are checked</h3>

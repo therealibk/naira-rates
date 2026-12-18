@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Corner radii: interactive controls and tags are full pills (999px); the one panel,
- * the hero note, is 1.5rem. Nothing else is rounded.
+ * Corner radii: interactive controls and tags are full pills (999px); the hero note
+ * and the photo band are 1.5rem. Nothing else is rounded.
  */
 :root {
   --paper: #f1f4ee;
@@ -520,6 +520,43 @@ button.link {
 
 .alert {
   color: var(--warn);
+}
+
+/* ---------- Photo band ---------- */
+
+.photo-band {
+  margin: 3rem 0 0;
+}
+
+.photo-band img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 21 / 8;
+  object-fit: cover;
+  object-position: 60% 45%;
+  border-radius: 1.5rem;
+  background: var(--paper-deep);
+}
+
+.photo-band figcaption {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.photo-band figcaption a {
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .photo-band {
+    margin-top: 2rem;
+  }
+
+  .photo-band img {
+    aspect-ratio: 3 / 2;
+  }
 }
 
 /* ---------- Footer notes ---------- */
