@@ -14,6 +14,11 @@ import {
 import { Guilloche } from "./Guilloche";
 
 const POLL_MS = 60_000;
+// Relative so it works at a domain root or in a subfolder; set NEXT_PUBLIC_API_BASE for local dev.
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+const DEFAULT_CURRENCY: Currency = "GBP";
+const DEFAULT_MODE: Mode = "send";
+const DEFAULT_AMOUNT = 500;
 const DAY_MS = 86_400_000;
 
 const naira = (n: number, digits = 0) =>
@@ -78,14 +83,15 @@ function useTween(target: number, ms = 650): number {
   return value;
 }
 
-export function RateBoard({ initial }: { initial: RatesResult }) {
-  const [currency, setCurrency] = useState<Currency>(initial.currency);
-  const [mode, setMode] = useState<Mode>(initial.mode);
-  const [amountText, setAmountText] = useState(String(initial.amount));
-  const [data, setData] = useState<RatesResult>(initial);
-  const [busy, setBusy] = useState(false);
+export function RateBoard() {
+  const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
+  const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
+  const [amountText, setAmountText] = useState(String(DEFAULT_AMOUNT));
+  const [data, setData] = useState<RatesResult | null>(null);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.parse(initial.fetchedAt));
+  const [now, setNow] = useState(0);
+  const loaded = useRef(false);
 
   const amount = clampAmount(Number(amountText), mode);
   const meta = CURRENCY_META[currency];
@@ -100,12 +106,13 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
       controller = new AbortController();
       setBusy(true);
       try {
-        const res = await fetch(`/api/rates?from=${currency}&mode=${mode}&amount=${amount}`, {
+        const res = await fetch(`${API_BASE}api/rates.php?from=${currency}&mode=${mode}&amount=${amount}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(String(res.status));
         const next = (await res.json()) as RatesResult;
         if (!cancelled) {
+          loaded.current = true;
           setData(next);
           setError(null);
         }
@@ -118,9 +125,8 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
       }
     };
 
-    const isInitial =
-      currency === initial.currency && mode === initial.mode && amount === initial.amount;
-    const first = setTimeout(load, isInitial ? POLL_MS : 350);
+    // Load straight away on first visit; debounce while the person is typing.
+    const first = setTimeout(load, loaded.current ? 350 : 0);
     const poll = setInterval(load, POLL_MS);
     return () => {
       cancelled = true;
@@ -128,7 +134,7 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
       clearTimeout(first);
       clearInterval(poll);
     };
-  }, [currency, mode, amount, initial.currency, initial.mode, initial.amount]);
+  }, [currency, mode, amount]);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -141,8 +147,8 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
   }, []);
 
   // Data may lag the controls while a request is in flight; re-derive so figures always match what was typed.
-  const matches = data.currency === currency && data.mode === mode;
-  const quotes = matches
+  const matches = !!data && data.currency === currency && data.mode === mode;
+  const quotes = data && matches
     ? rankQuotes(
         data.amount === amount ? data.quotes : data.quotes.map((q) => rescale(q, mode, amount)),
         mode,
@@ -280,9 +286,9 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
           <div>
             <p className="live">
               <span className="live-dot" data-busy={busy} aria-hidden="true" />
-              {busy ? "Updating" : `Updated ${ago(data.fetchedAt, now)}`}
+              {busy || !data ? "Updating" : `Updated ${ago(data.fetchedAt, now)}`}
             </p>
-            {data.midMarket && matches && <p>Mid-market rate {naira(data.midMarket, 2)}</p>}
+            {data?.midMarket && matches && <p>Mid-market rate {naira(data.midMarket, 2)}</p>}
           </div>
         </div>
 
@@ -299,7 +305,7 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
             {quotes.map((q, i) => {
               const stale = now - Date.parse(q.checkedAt) > DAY_MS;
               const vsMid =
-                data.midMarket && q.pay > 0 ? (q.received / (q.pay * data.midMarket) - 1) * 100 : null;
+                data?.midMarket && q.pay > 0 ? (q.received / (q.pay * data.midMarket) - 1) * 100 : null;
               const vsMidText =
                 vsMid === null
                   ? null
@@ -342,7 +348,7 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
           </ol>
         )}
 
-        {matches && data.missing?.length > 0 && (
+        {data && matches && data.missing?.length > 0 && (
           <p className="missing">
             Not compared yet:{" "}
             {data.missing.map((m, i) => (
@@ -357,7 +363,7 @@ export function RateBoard({ initial }: { initial: RatesResult }) {
           </p>
         )}
 
-        {data.failed.length > 0 && (
+        {data && data.failed.length > 0 && (
           <p className="alert">
             Not responding right now: {data.failed.join(", ")}. They will reappear when their rates come back.
           </p>

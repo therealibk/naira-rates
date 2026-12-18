@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "deploy": "sh scripts/deploy.sh",
+    "dev:api": "NAIRA_RATES_DEV=1 php -S 127.0.0.1:8017 -t public"
   },
   "dependencies": {
     "next": "16.5.3",

@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
+// Built as plain static files for Hostinger; live rates come from public/api/rates.php.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  output: "export",
+  trailingSlash: true,
+  images: { unoptimized: true },
   turbopack: {
     rules: {
       "*.css": {

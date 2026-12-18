@@ -1,0 +1,4 @@
+# Only rates.php is public; the JSON data file is read by PHP, not served.
+<Files "manual-rates.json">
+  Require all denied
+</Files>

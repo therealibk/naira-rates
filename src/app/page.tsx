@@ -1,21 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { RateBoard } from "@/components/RateBoard";
-import { getRates } from "@/lib/rates";
-
-async function LiveRates() {
-  const initial = await getRates("GBP", "send", 500);
-  return <RateBoard initial={initial} />;
-}
-
-function Loading() {
-  return (
-    <section className="note" aria-busy="true">
-      <p className="note-lead">Checking today&apos;s naira rates</p>
-      <span className="note-figure">₦…</span>
-    </section>
-  );
-}
 
 export default function Home() {
   return (
@@ -30,9 +14,7 @@ export default function Home() {
       <main className="shell">
         <section className="hero">
           <h1 className="headline">Who gives your family the most naira today?</h1>
-          <Suspense fallback={<Loading />}>
-            <LiveRates />
-          </Suspense>
+          <RateBoard />
         </section>
 
         <footer className="fine">
