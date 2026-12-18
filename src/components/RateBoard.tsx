@@ -48,10 +48,13 @@ function ago(iso: string, now: number): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-function feeText(q: Quote, symbol: string): string {
-  if (q.fee === null) return "Not listed";
+/** Pesa and Taptap Send publish no fee; they are counted as fee-free and labelled as such. */
+const chargesFee = (q: Quote) => (q.fee ?? 0) > 0;
+
+function feeLabel(q: Quote, symbol: string): string {
+  if (q.fee === null) return "No fee listed";
   if (q.fee === 0) return "No fee";
-  return `${symbol}${q.fee.toFixed(2)}`;
+  return `${money(symbol, q.fee)} fee, included`;
 }
 
 /** Eases from the previous value to the new one; jumps straight there with reduced motion. */
@@ -90,6 +93,7 @@ export function RateBoard() {
   const [data, setData] = useState<RatesResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [noFeeOnly, setNoFeeOnly] = useState(false);
   const [now, setNow] = useState(0);
   const loaded = useRef(false);
 
@@ -148,12 +152,14 @@ export function RateBoard() {
 
   // Data may lag the controls while a request is in flight; re-derive so figures always match what was typed.
   const matches = !!data && data.currency === currency && data.mode === mode;
-  const quotes = data && matches
+  const allQuotes = data && matches
     ? rankQuotes(
         data.amount === amount ? data.quotes : data.quotes.map((q) => rescale(q, mode, amount)),
         mode,
       )
     : [];
+  const quotes = noFeeOnly ? allQuotes.filter((q) => !chargesFee(q)) : allQuotes;
+  const hiddenCount = allQuotes.length - quotes.length;
 
   const best = quotes[0];
   const runnerUp = quotes[1];
@@ -230,6 +236,17 @@ export function RateBoard() {
         </fieldset>
       </div>
 
+      <label className="fee-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={noFeeOnly}
+          onChange={(e) => setNoFeeOnly(e.target.checked)}
+        />
+        <span className="track" aria-hidden="true" />
+        Only show providers with no fee
+      </label>
+
       <section className="note" aria-live="polite" aria-busy={busy}>
         <Guilloche />
         {best ? (
@@ -298,7 +315,9 @@ export function RateBoard() {
           <p className="empty">
             {busy || !matches
               ? "Fetching the latest rates…"
-              : "No provider returned a rate for this amount. Try a different amount."}
+              : hiddenCount > 0
+                ? "Every provider charges a fee for this amount. Turn off the no-fee switch to compare them."
+                : "No provider returned a rate for this amount. Try a different amount."}
           </p>
         ) : (
           <ol className="rows">
@@ -319,6 +338,9 @@ export function RateBoard() {
                   </span>
                   <span className="provider">
                     {q.provider}
+                    <span className="fee-tag" data-charges={chargesFee(q)}>
+                      {feeLabel(q, meta.symbol)}
+                    </span>
                     {q.note && <small>{q.note}</small>}
                   </span>
                   <span className="received">
@@ -333,10 +355,6 @@ export function RateBoard() {
                       <span className="k">Rate</span>
                       {naira(q.rate, 2)}
                     </span>
-                    <span className="cell">
-                      <span className="k">Fee</span>
-                      {feeText(q, meta.symbol)}
-                    </span>
                     <span className={`cell${stale ? " stale" : ""}`}>
                       <span className="k">Checked</span>
                       {ago(q.checkedAt, now)}
@@ -346,6 +364,15 @@ export function RateBoard() {
               );
             })}
           </ol>
+        )}
+
+        {hiddenCount > 0 && quotes.length > 0 && (
+          <p className="missing">
+            Hiding {hiddenCount} provider{hiddenCount === 1 ? "" : "s"} that charge a fee.{" "}
+            <button type="button" className="link" onClick={() => setNoFeeOnly(false)}>
+              Show all
+            </button>
+          </p>
         )}
 
         {data && matches && data.missing?.length > 0 && (

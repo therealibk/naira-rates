@@ -249,6 +249,62 @@ fieldset.corridors {
   outline-offset: 2px;
 }
 
+/* ---------- No-fee switch ---------- */
+
+.fee-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  min-height: 2.75rem;
+}
+
+.fee-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.fee-switch .track {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--rule);
+  transition: background-color 160ms ease;
+}
+
+.fee-switch .track::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(21, 32, 25, 0.25);
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.fee-switch input:checked + .track {
+  background: var(--note);
+}
+
+.fee-switch input:checked + .track::after {
+  transform: translateX(1.25rem);
+}
+
+.fee-switch input:focus-visible + .track {
+  outline: 2px solid var(--note);
+  outline-offset: 3px;
+}
+
 /* ---------- The note: best result ---------- */
 
 .note {
@@ -348,7 +404,7 @@ fieldset.corridors {
 
 .row {
   display: grid;
-  grid-template-columns: 2.25rem minmax(9rem, 1.4fr) minmax(8rem, 1.2fr) repeat(3, minmax(6rem, 1fr));
+  grid-template-columns: 2.25rem minmax(11rem, 1.6fr) minmax(8rem, 1.2fr) repeat(2, minmax(6rem, 1fr));
   align-items: center;
   gap: 1rem;
   padding: 1.1rem 0;
@@ -369,6 +425,35 @@ fieldset.corridors {
 .provider {
   font-weight: 600;
   font-size: 1.0625rem;
+}
+
+.fee-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 0.25rem;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  background: #dcebe1;
+  color: var(--note-deep);
+  white-space: nowrap;
+}
+
+.fee-tag[data-charges="true"] {
+  background: #f6e7c8;
+  color: #6b4500;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .provider small {
