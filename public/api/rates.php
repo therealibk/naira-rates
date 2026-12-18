@@ -21,7 +21,10 @@ const LIMITS = [
     'send' => ['min' => 10, 'max' => 10000, 'fallback' => 500],
     'receive' => ['min' => 10000, 'max' => 20000000, 'fallback' => 1000000],
 ];
+// Providers listed under "not compared yet" whenever we have no rate for them.
+// Sendwave is live when reachable, but blocks requests from hosting servers.
 const WATCHED = [
+    ['name' => 'Sendwave', 'url' => 'https://www.sendwave.com'],
     ['name' => 'LemFi', 'url' => 'https://lemfi.com'],
     ['name' => 'Remitly', 'url' => 'https://www.remitly.com'],
     ['name' => 'Monzo', 'url' => 'https://monzo.com'],
@@ -305,6 +308,9 @@ foreach ($quotes as $q) {
 }
 $ranked = array_values($best);
 usort($ranked, fn($a, $b) => $mode === 'send' ? $b['received'] <=> $a['received'] : $a['pay'] <=> $b['pay']);
+
+// A watched provider without a rate is shown as "not compared yet", not as an outage.
+$failed = array_values(array_diff($failed, array_column(WATCHED, 'name')));
 
 $result = json_encode([
     'currency' => $from,

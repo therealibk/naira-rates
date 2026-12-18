@@ -386,7 +386,7 @@ export function RateBoard() {
                 </a>
               </span>
             ))}
-            . They don&apos;t publish a rate we can read automatically, so check their apps for now.
+            . We can&apos;t read their rates automatically, so check their apps for now.
           </p>
         )}
 
