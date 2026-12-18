@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Naira Rates
 
-## Getting Started
+Live comparison of money transfer rates from the UK (GBP), US (USD) and Canada (CAD) to Nigeria (NGN), ranked by how much naira the recipient gets.
 
-First, run the development server:
+## Run
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How it works
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `src/lib/rates.ts` fetches each provider in parallel and caches the result for about 2 minutes (`'use cache'` + `cacheLife`).
+- `GET /api/rates?from=GBP&mode=send&amount=500` returns the ranked quotes; the page polls it every 60 seconds.
+- `src/components/RateBoard.tsx` is the calculator and ranked list.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Sources
 
-## Learn More
+| Provider | Source | Notes |
+|---|---|---|
+| Wise, Western Union, Xoom (+ others Wise lists) | `api.wise.com/v4/comparisons` | Non-Wise quotes can be hours or days old; each row shows its age |
+| Sendwave | `app.sendwave.com/v2/pricing-public` | Uses the standard rate; new-customer promos are shown as a note |
+| Taptap Send | `api.taptapsend.com/api/fxRates` | Rate only; no fee published |
+| Pesa | `backend-api.prod.pesapeer.com/v2/public/currency-pairs` | Rate only; no fee published |
+| Mid-market fallback | `open.er-api.com` | Used only when the Wise feed fails |
 
-To learn more about Next.js, take a look at the following resources:
+These are unofficial public endpoints and can change without notice.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Hand-entered rates
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+LemFi, Remitly, Monzo and Revolut don't publish a rate that can be read automatically (their sites block or 404). Add their rates by hand in `src/data/manual-rates.ts`; each entry joins the ranking with its own "checked" time. Providers without a rate are listed under the table as "not compared yet".
 
-## Deploy on Vercel
+## Both directions
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`mode=send` ranks by naira received for a fixed amount sent. `mode=receive` takes the naira amount the recipient should get and ranks by what you pay, fee included.
