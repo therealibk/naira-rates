@@ -24,7 +24,7 @@ export default function Home() {
             fetchPriority="high"
             alt="A woman smiling at her phone"
           />
-          <h1 className="headline">Who gives your family the most naira today?</h1>
+          <h1 className="headline">Who gives you the most naira today?</h1>
           <RateBoard />
         </section>
 
