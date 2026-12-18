@@ -57,3 +57,7 @@ Every rate on the page is read automatically; nothing is entered by hand. Provid
 ## Both directions
 
 `mode=send` ranks by naira received for a fixed amount sent. `mode=receive` takes the naira amount the recipient should get and ranks by what you pay, fee included.
+
+## Photo
+
+The hands-and-phone photo is by Olumide Bamgbelu, from Unsplash (https://unsplash.com/photos/Ciba8rvHYng), used under the Unsplash licence.

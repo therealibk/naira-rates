@@ -29,16 +29,6 @@ export default function Home() {
             decoding="async"
             alt="Close-up of hands holding a phone, with bright patterned fabric behind"
           />
-          <figcaption>
-            Photo by{" "}
-            <a href="https://unsplash.com/@brandbymide" rel="noopener">
-              Olumide Bamgbelu
-            </a>{" "}
-            on{" "}
-            <a href="https://unsplash.com/photos/Ciba8rvHYng" rel="noopener">
-              Unsplash
-            </a>
-          </figcaption>
         </figure>
 
         <footer className="fine">

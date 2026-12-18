@@ -539,16 +539,6 @@ button.link {
   background: var(--paper-deep);
 }
 
-.photo-band figcaption {
-  margin-top: 0.5rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.photo-band figcaption a {
-  color: inherit;
-}
-
 @media (max-width: 760px) {
   .photo-band {
     margin-top: 2rem;
