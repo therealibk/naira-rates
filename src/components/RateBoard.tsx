@@ -184,7 +184,7 @@ export function RateBoard() {
   return (
     <>
       <fieldset className="modes">
-        <legend className="sr-only">Choose which currency to enter the amount in</legend>
+        <legend className="modes-lead">Enter amount in</legend>
         <label>
           <input
             type="radio"
@@ -193,7 +193,7 @@ export function RateBoard() {
             checked={mode === "send"}
             onChange={() => switchMode("send")}
           />
-          {meta.symbol} you send
+          {meta.name} ({meta.symbol})
         </label>
         <label>
           <input
@@ -203,7 +203,7 @@ export function RateBoard() {
             checked={mode === "receive"}
             onChange={() => switchMode("receive")}
           />
-          ₦ that arrives
+          Naira (₦)
         </label>
       </fieldset>
 
@@ -213,7 +213,7 @@ export function RateBoard() {
           <input
             inputMode="numeric"
             autoComplete="off"
-            aria-label={mode === "send" ? `Amount you send, in ${currency}` : "Naira that arrives in Nigeria"}
+            aria-label={mode === "send" ? `Amount in ${meta.name.toLowerCase()}, what you send` : "Amount in naira, what arrives in Nigeria"}
             value={displayAmount}
             onChange={(e) => setAmountText(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8))}
           />

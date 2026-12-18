@@ -174,11 +174,22 @@ body {
 
 .modes {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  row-gap: 0.25rem;
   margin: 0 0 1rem;
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.modes-lead {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-size: 0.9375rem;
+  color: var(--ink);
 }
 
 .modes label {
@@ -226,9 +237,10 @@ fieldset.corridors {
   position: relative;
   display: grid;
   place-items: center;
-  padding-inline: 1.1rem;
+  padding-inline: clamp(0.75rem, 3.5vw, 1.1rem);
   border-radius: 999px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition: background-color 160ms ease, color 160ms ease;

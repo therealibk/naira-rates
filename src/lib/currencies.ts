@@ -3,11 +3,11 @@ export type Currency = (typeof CURRENCIES)[number];
 
 export const CURRENCY_META: Record<
   Currency,
-  { symbol: string; country: string; iso2: string; label: string }
+  { symbol: string; name: string; country: string; iso2: string; label: string }
 > = {
-  GBP: { symbol: "£", country: "UK", iso2: "gb", label: "From the UK" },
-  USD: { symbol: "$", country: "US", iso2: "us", label: "From the US" },
-  CAD: { symbol: "C$", country: "Canada", iso2: "ca", label: "From Canada" },
+  GBP: { symbol: "£", name: "Pounds", country: "UK", iso2: "gb", label: "From the UK" },
+  USD: { symbol: "$", name: "Dollars", country: "US", iso2: "us", label: "From the US" },
+  CAD: { symbol: "C$", name: "Canadian dollars", country: "Canada", iso2: "ca", label: "From Canada" },
 };
 
 export const MODES = ["send", "receive"] as const;
