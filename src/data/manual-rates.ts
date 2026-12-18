@@ -23,11 +23,6 @@ export type ManualRate = {
 const READ_AT = "2026-12-18T19:51:00Z";
 
 export const MANUAL_RATES: ManualRate[] = [
-  // LemFi: lemfi.com/<locale>/exchange-rate/<cur>-to-ngn, transfer fee shown as 0.00.
-  { provider: "LemFi", currency: "GBP", rate: 1885, fee: 0, updatedAt: READ_AT },
-  { provider: "LemFi", currency: "USD", rate: 1480, fee: 0, updatedAt: READ_AT },
-  { provider: "LemFi", currency: "CAD", rate: 1020, fee: 0, updatedAt: READ_AT },
-
   // Remitly: remitly.com/<country>/en/nigeria, "Everyday"/standard rate with the welcome rate switched off.
   {
     provider: "Remitly",

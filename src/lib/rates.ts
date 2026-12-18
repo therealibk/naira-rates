@@ -140,6 +140,46 @@ async function fromTaptap(currency: Currency, mode: Mode, amount: number): Promi
   };
 }
 
+/* ---------- LemFi: schema.org ExchangeRateSpecification on its public rate pages ---------- */
+
+const LEMFI_LOCALE: Record<Currency, string> = { GBP: "en-gb", USD: "en-us", CAD: "en-ca" };
+
+async function fromLemfi(currency: Currency, mode: Mode, amount: number): Promise<Quote> {
+  const url = `https://lemfi.com/${LEMFI_LOCALE[currency]}/exchange-rate/${currency.toLowerCase()}-to-ngn`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  const html = await res.text();
+
+  let rate = 0;
+  for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try {
+      const spec = JSON.parse(m[1])?.mainEntity;
+      if (
+        spec?.["@type"] === "ExchangeRateSpecification" &&
+        spec.currency === currency &&
+        spec.currentExchangeRate?.priceCurrency === "NGN"
+      ) {
+        rate = Number(spec.currentExchangeRate.price);
+        break;
+      }
+    } catch {
+      // Not the block we want; keep looking.
+    }
+  }
+  if (!rate) throw new Error(`LemFi page has no ${currency} to NGN rate`);
+
+  // LemFi shows a £0.00 transfer fee on these pages.
+  return {
+    provider: "LemFi",
+    rate,
+    fee: 0,
+    received: mode === "send" ? amount * rate : amount,
+    pay: mode === "send" ? amount : amount / rate,
+    checkedAt: new Date().toISOString(),
+    source: "LemFi",
+  };
+}
+
 /* ---------- Pesa public currency pairs ---------- */
 
 type PesaPair = {
@@ -200,11 +240,12 @@ export async function getRates(currency: Currency, mode: Mode, amount: number): 
   "use cache";
   cacheLife({ stale: 60, revalidate: 120, expire: 600 });
 
-  const [wise, sendwave, taptap, pesa] = await Promise.allSettled([
+  const [wise, sendwave, taptap, pesa, lemfi] = await Promise.allSettled([
     fromWise(currency, mode, amount),
     fromSendwave(currency, mode, amount),
     fromTaptap(currency, mode, amount),
     fromPesa(currency, mode, amount),
+    fromLemfi(currency, mode, amount),
   ]);
 
   const quotes: Quote[] = [];
@@ -221,6 +262,8 @@ export async function getRates(currency: Currency, mode: Mode, amount: number): 
   else failed.push("Taptap Send");
   if (pesa.status === "fulfilled") quotes.push(pesa.value);
   else failed.push("Pesa");
+  if (lemfi.status === "fulfilled") quotes.push(lemfi.value);
+  else failed.push("LemFi");
 
   // A live rate wins over a hand-entered one for the same provider.
   const live = new Set(quotes.map((q) => q.provider));
