@@ -220,7 +220,8 @@ function collect_rates(string $from, string $mode, int $amount): array
                 'countryTo' => 'NG',
             ]),
         ],
-    ] + ($from === 'USD' ? ['boss' => ['url' => 'https://api.idtm.io/money-transfer/public/fxsellrates/US/USD/NG/NGN', 'shared' => true]] : []) + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
+    ] + ($from === 'GBP' ? ['sendova' => ['url' => 'https://sendova.co.uk/api/v1/web/rates?fromCurrency=GBP&toCurrency=NGN&amount=1', 'shared' => true]] : [])
+      + ($from === 'USD' ? ['boss' => ['url' => 'https://api.idtm.io/money-transfer/public/fxsellrates/US/USD/NG/NGN', 'shared' => true]] : []) + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
 
     $now = gmdate('Y-m-d\TH:i:s\Z');
     $quotes = [];
@@ -394,6 +395,17 @@ function collect_rates(string $from, string $mode, int $amount): array
             $quotes[] = make_quote($mode, $amount, 'BOSS Money', $bossRate, null, $now, 'BOSS Money');
         } else {
             $failed[] = 'BOSS Money';
+        }
+    }
+
+    // SendOva (UK only): the rate its home page shows; it advertises zero fees.
+    if ($from === 'GBP') {
+        $sv = json_decode((string) ($bodies['sendova'] ?? ''), true);
+        $svRate = (float) ($sv['data']['rate'] ?? 0);
+        if (!empty($sv['success']) && $svRate > 0) {
+            $quotes[] = make_quote($mode, $amount, 'SendOva', $svRate, 0.0, $now, 'SendOva');
+        } else {
+            $failed[] = 'SendOva';
         }
     }
 
