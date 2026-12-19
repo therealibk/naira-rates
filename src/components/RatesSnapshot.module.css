@@ -89,3 +89,115 @@
     text-align: right;
   }
 }
+
+/* ---------- Homepage: one card per route (after Monito's route cards) ---------- */
+
+.root [data-k="cards"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root [data-k="cards"] > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 1.5rem;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.root [data-k="flags"] {
+  display: flex;
+  margin-bottom: 1rem;
+}
+
+.root [data-k="flags"] img {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.root [data-k="flags"] img + img {
+  margin-left: -0.375rem;
+}
+
+.root [data-k="cards"] h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.root [data-k="amount"] {
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.75rem, 3vw, 2.125rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.root [data-k="for"] {
+  margin: 0.25rem 0 0;
+}
+
+.root [data-k="for"] strong {
+  font-weight: 700;
+}
+
+.root [data-k="fee"] {
+  margin: 0.75rem 0 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.root [data-k="fee"][data-free] {
+  background: #e6f5ee;
+  color: var(--note-deep);
+}
+
+.root [data-k="cards"] dl {
+  align-self: stretch;
+  margin: 1.25rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.root [data-k="cards"] dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.root [data-k="cards"] dt {
+  font-weight: 500;
+}
+
+.root [data-k="cards"] dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.root [data-k="note"] {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+}
+
+/* Tablets and phones: the cards stack, so each keeps room for its numbers. */
+@media (max-width: 860px) {
+  .root [data-k="cards"] {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 30rem;
+  }
+}

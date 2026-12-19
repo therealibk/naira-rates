@@ -25,28 +25,32 @@ function snapshot_html(array $results, int $amount, int $now): string
 {
     $e = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $naira = fn(float $v, int $dp = 0): string => '₦' . number_format($v, $dp);
+    $flag = fn(string $cc): string => '<img src="/flags/' . $cc . '.svg" alt="" width="28" height="28">';
+    $countries = ['GBP' => 'gb', 'USD' => 'us', 'CAD' => 'ca'];
 
-    $rows = '';
+    // One card per route, in the style of Monito's route cards: flags, route, what arrives, the app.
+    $cards = '';
     foreach (SNAPSHOT_ROUTES as $cur => [$label, $sym]) {
         $quotes = $results[$cur]['quotes'] ?? [];
         if (!$quotes) {
             continue;
         }
         $best = $quotes[0];
-        $fee = $best['fee'] === null ? 'Not listed' : ((float) $best['fee'] === 0.0 ? 'No fee' : $sym . number_format((float) $best['fee'], 2));
+        $feeFree = $best['fee'] !== null && (float) $best['fee'] === 0.0;
+        $fee = $best['fee'] === null ? 'Fee not listed' : ($feeFree ? 'No fee' : 'Fee ' . $sym . number_format((float) $best['fee'], 2));
         $next = isset($quotes[1])
-            ? $e($quotes[1]['provider']) . ', ' . $naira($quotes[1]['received'])
+            ? '<div><dt>Next best</dt><dd>' . $e($quotes[1]['provider']) . ', ' . $naira($quotes[1]['received']) . '</dd></div>'
             : '';
-        $rows .= '<tr>'
-            . '<th scope="row">' . $e($label) . '</th>'
-            . '<td data-label="Best app">' . $e($best['provider']) . '</td>'
-            . '<td data-label="Rate">' . $naira($best['rate'], 2) . ' per ' . $sym . '1</td>'
-            . '<td data-label="Fee">' . $fee . '</td>'
-            . '<td data-label="' . $sym . number_format($amount) . ' gets">' . $naira($best['received']) . '</td>'
-            . '<td data-label="Next best">' . $next . '</td>'
-            . '</tr>';
+        $cards .= '<li>'
+            . '<span data-k="flags">' . $flag($countries[$cur]) . $flag('ng') . '</span>'
+            . '<h3>' . $e($label) . '</h3>'
+            . '<p data-k="amount">' . $naira($best['received']) . '</p>'
+            . '<p data-k="for">' . $sym . number_format($amount) . ' with <strong>' . $e($best['provider']) . '</strong></p>'
+            . '<p data-k="fee"' . ($feeFree ? ' data-free=""' : '') . '>' . $fee . '</p>'
+            . '<dl><div><dt>Rate</dt><dd>' . $naira($best['rate'], 2) . ' per ' . $sym . '1</dd></div>' . $next . '</dl>'
+            . '</li>';
     }
-    if ($rows === '') {
+    if ($cards === '') {
         return '';
     }
 
@@ -55,13 +59,9 @@ function snapshot_html(array $results, int $amount, int $now): string
     $when = $uk->format('j F Y') . ' at ' . $uk->format('H:i') . ' UK time';
 
     return SNAPSHOT_START
-        . '<table>'
-        . '<caption>Checked ' . $e($when) . ', for ' . number_format($amount) . ' of each currency, ranked by how much naira arrives after fees. '
-        . 'Rates change through the day, so check the final amount in the app before you send.</caption>'
-        . '<thead><tr><th scope="col">Sending</th><th scope="col">Best app</th><th scope="col">Rate</th>'
-        . '<th scope="col">Fee</th><th scope="col">They get</th><th scope="col">Next best</th></tr></thead>'
-        . '<tbody>' . $rows . '</tbody>'
-        . '</table>'
+        . '<ul data-k="cards">' . $cards . '</ul>'
+        . '<p data-k="note">Checked ' . $e($when) . ', for ' . number_format($amount) . ' of each currency, ranked by how much naira arrives after fees. '
+        . 'Rates change through the day, so check the final amount in the app before you send.</p>'
         . SNAPSHOT_END;
 }
 
