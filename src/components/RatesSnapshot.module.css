@@ -1,0 +1,91 @@
+/* The table inside is written by api/snapshot.php, so it is styled by element, not by class. */
+
+.root {
+  padding-block: clamp(3rem, 6vw, 5rem) 0;
+}
+
+.root h2 {
+  margin: 0 0 1.5rem;
+  font-weight: 700;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.root table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.root caption {
+  caption-side: bottom;
+  padding-top: 1rem;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.root th,
+.root td {
+  padding: 0.875rem 1rem 0.875rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.root thead th {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.root tbody th {
+  font-weight: 600;
+}
+
+.root td:last-child {
+  padding-right: 0;
+}
+
+.root p {
+  margin: 0;
+  max-width: 60ch;
+  line-height: 1.6;
+}
+
+/* Phones: each route becomes a small block, label left and value right. */
+@media (max-width: 640px) {
+  .root thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .root tr {
+    display: block;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .root tbody th,
+  .root td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  .root td::before {
+    content: attr(data-label);
+    font-weight: 500;
+  }
+
+  .root td {
+    text-align: right;
+  }
+}

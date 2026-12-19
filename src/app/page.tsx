@@ -2,6 +2,8 @@ import { RateBoard } from "@/components/RateBoard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { DailyEmail } from "@/components/DailyEmail";
 import { HowItWorks } from "@/components/HowItWorks";
+import { Reveal } from "@/components/Reveal";
+import { RatesSnapshot } from "@/components/RatesSnapshot";
 
 export default function Home() {
   return (
@@ -23,11 +25,15 @@ export default function Home() {
         }
       />
 
+      <RatesSnapshot />
+
       <HowItWorks />
 
       <DailyEmail />
 
       <SiteFooter />
+
+      <Reveal />
     </>
   );
 }

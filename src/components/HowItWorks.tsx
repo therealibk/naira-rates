@@ -40,10 +40,10 @@ export function HowItWorks() {
 
   return (
     <section className="shell how" id="how" aria-labelledby="how-title">
-      <h2 id="how-title">Three steps to the most naira.</h2>
+      <h2 id="how-title" data-reveal="">Three steps to the most naira.</h2>
 
       <ol className="how-steps">
-        <li className="how-step">
+        <li className="how-step" data-reveal="">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="how-photo" src="/images/how-1-laptop-900.webp" srcSet="/images/how-1-laptop-600.webp 600w, /images/how-1-laptop-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={598} loading="lazy" style={{ objectPosition: "60% 40%" }} />
@@ -59,7 +59,7 @@ export function HowItWorks() {
           <p>Pick pounds, dollars or Canadian dollars, sending to or from Nigeria.</p>
         </li>
 
-        <li className="how-step">
+        <li className="how-step" data-reveal="">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="how-photo" src="/images/how-2-lagos-900.webp" srcSet="/images/how-2-lagos-600.webp 600w, /images/how-2-lagos-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={675} loading="lazy" />
@@ -84,7 +84,7 @@ export function HowItWorks() {
           <p>Live rates from every app, with fees counted. The most naira comes first.</p>
         </li>
 
-        <li className="how-step">
+        <li className="how-step" data-reveal="">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="how-photo" src="/images/how-3-phone-900.webp" srcSet="/images/how-3-phone-600.webp 600w, /images/how-3-phone-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={600} loading="lazy" style={{ objectPosition: "70% 30%" }} />

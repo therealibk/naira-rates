@@ -17,6 +17,7 @@
   --warn: #9a5b00;
   --line: #9aa89d;
   --font-display: var(--font-sans);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
@@ -1908,4 +1909,73 @@ button.link {
   .wordmark {
     font-size: clamp(1rem, 4.8vw, 1.25rem);
   }
+}
+
+/* ---------- Motion ---------- */
+
+/* Links to #board, #how and the footer's currency links glide instead of jumping, and stop a
+   little above the section so its heading isn't pressed against the top edge. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+[id] {
+  scroll-margin-top: 1.5rem;
+}
+
+/* Hero: the headline is there at once (it is what the page is judged on loading); the line
+   under it and the calculator follow a beat later. fill-mode backwards leaves nothing behind. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.hero .lede {
+  animation: rise 560ms var(--ease-out) 80ms backwards;
+}
+
+.hero .calc {
+  animation: rise 620ms var(--ease-out) 180ms backwards;
+}
+
+/* Sections below the fold slide up as they arrive. Hidden only after Reveal has marked them. */
+[data-reveal] {
+  transition:
+    opacity 640ms var(--ease-out),
+    translate 640ms var(--ease-out);
+  transition-delay: calc(var(--rv-i, 0) * 90ms);
+}
+
+[data-rv="pending"] {
+  opacity: 0;
+  translate: 0 28px;
+}
+
+/* Opening a provider row: the details fade in just under the row they belong to. */
+@keyframes row-open {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+.row details[open] .row-more {
+  animation: row-open 220ms var(--ease-out);
+}
+
+/* Press feedback on the buttons that didn't have it yet. */
+.show-all,
+.best-strip .go {
+  transition-property: background-color, transform;
+  transition-duration: 160ms;
+  transition-timing-function: ease;
+}
+
+.show-all:active,
+.best-strip .go:active {
+  transform: scale(0.97);
 }

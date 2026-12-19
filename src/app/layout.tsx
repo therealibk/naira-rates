@@ -19,13 +19,13 @@ export const metadata: Metadata = {
     type: "website",
     url: SITE,
     siteName: "Best Naira Rates",
-    title: "Who gives you the most naira today?",
+    title: "Who gives you the most naira today? | Best Naira Rates",
     description:
-      "Live pound, dollar and Canadian dollar to naira rates from money transfer apps, ranked by how much your recipient gets.",
+      "Compare today's pound, dollar and Canadian dollar to naira transfer rates, ranked by how much arrives in Nigeria after fees.",
   },
-  title: "Naira Rates: who gives the most naira right now",
+  title: "Pounds to Naira Today: Compare Transfer Rates | Best Naira Rates",
   description:
-    "Live pound, dollar and Canadian dollar to naira rates from money transfer apps, ranked by how much your recipient gets in Nigeria.",
+    "Compare today's pound, dollar and Canadian dollar to naira rates across money transfer apps, ranked by how much arrives in Nigeria after fees. Checked every 15 minutes.",
 };
 
 export const viewport: Viewport = {

@@ -204,7 +204,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
   const tipOnLeft = tipLeft > width * 0.6;
 
   return (
-    <section className="board history" aria-labelledby="history-title">
+    <section className="board history" aria-labelledby="history-title" data-reveal="">
       <div className="board-head">
         <h2 id="history-title">How {meta.symbol}1 to naira has moved</h2>
         <div className="ranges" role="group" aria-label="Time range">

@@ -105,7 +105,7 @@ export function DailyEmail() {
 
   return (
     <section className="shell daily" id="daily-email" aria-labelledby="daily-title">
-      <div className="daily-card">
+      <div className="daily-card" data-reveal="">
         <div className="daily-copy">
           <h2 id="daily-title">Get the best rate every morning</h2>
           <p className="daily-lede">
