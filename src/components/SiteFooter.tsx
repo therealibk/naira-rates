@@ -1,4 +1,5 @@
 import { LogoMark } from "./Logo";
+import { CookieSettingsLink } from "./CookieConsent";
 
 /* Footer laid out after the AstroPay reference: link columns, then the logo, then the notice. */
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
@@ -6,16 +7,16 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
     title: "Send to Nigeria",
     links: [
       { label: "Pounds to naira", href: "/pounds-to-naira/" },
-      { label: "Dollars to naira", href: "#to-nigeria-usd" },
-      { label: "Canadian dollars to naira", href: "#to-nigeria-cad" },
+      { label: "Dollars to naira", href: "/dollars-to-naira/" },
+      { label: "Canadian dollars to naira", href: "/canadian-dollars-to-naira/" },
     ],
   },
   {
     title: "Send from Nigeria",
     links: [
-      { label: "Naira to pounds", href: "#from-nigeria-gbp" },
-      { label: "Naira to dollars", href: "#from-nigeria-usd" },
-      { label: "Naira to Canadian dollars", href: "#from-nigeria-cad" },
+      { label: "Naira to pounds", href: "/naira-to-pounds/" },
+      { label: "Naira to dollars", href: "/naira-to-dollars/" },
+      { label: "Naira to Canadian dollars", href: "/naira-to-canadian-dollars/" },
     ],
   },
   {
@@ -66,6 +67,7 @@ export function SiteFooter() {
           rate feed and can change before you send. Best Naira Rates is not affiliated with any provider. Confirm the
           final amount in the provider&apos;s app before you pay.
         </p>
+        <CookieSettingsLink />
       </div>
     </footer>
   );
