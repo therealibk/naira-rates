@@ -110,7 +110,7 @@ function fail(int $status, string $message): never
 /**
  * Fetches several URLs at once. Bodies of amount-independent sources are cached per URL.
  *
- * @param array<string, array{url: string, headers?: string[], shared?: bool}> $requests
+ * @param array<string, array{url: string, headers?: string[], shared?: bool, post?: string}> $requests
  * @return array<string, string|null> body per key, null on failure
  */
 function fetch_all(array $requests): array
@@ -131,8 +131,14 @@ function fetch_all(array $requests): array
             CURLOPT_TIMEOUT => HTTP_TIMEOUT,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_ENCODING => '',
+            // An honest name for this site; some APIs (BOSS Money) refuse requests without one.
+            CURLOPT_USERAGENT => 'NairaRates/1.0',
             CURLOPT_HTTPHEADER => array_merge(['Accept: application/json, text/html'], $req['headers'] ?? []),
         ]);
+        if (isset($req['post'])) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $req['post']);
+        }
         curl_multi_add_handle($mh, $ch);
         $handles[$key] = $ch;
     }
@@ -201,7 +207,20 @@ function collect_rates(string $from, string $mode, int $amount): array
         'pesa' => ['url' => 'https://backend-api.prod.pesapeer.com/v2/public/currency-pairs', 'shared' => true],
         'lemfi' => ['url' => "https://lemfi.com/$lemfiLocale/exchange-rate/" . strtolower($from) . '-to-ngn', 'shared' => true],
         'nala' => ['url' => 'https://partners-api.prod.nala-api.com/v1/fx/rates', 'shared' => true],
-    ] + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
+        // Xe's public quote endpoint, as its own send-money pages use it. Quotes depend on the amount.
+        'xe' => [
+            'url' => 'https://launchpad-api.xe.com/v2/quotes',
+            'headers' => ['Content-Type: application/json'],
+            'post' => (string) json_encode([
+                'sellCcy' => $from,
+                'buyCcy' => 'NGN',
+                'userCountry' => strtoupper($iso2),
+                'amount' => $amount,
+                'fixedCcy' => $mode === 'send' ? $from : 'NGN',
+                'countryTo' => 'NG',
+            ]),
+        ],
+    ] + ($from === 'USD' ? ['boss' => ['url' => 'https://api.idtm.io/money-transfer/public/fxsellrates/US/USD/NG/NGN', 'shared' => true]] : []) + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
 
     $now = gmdate('Y-m-d\TH:i:s\Z');
     $quotes = [];
@@ -346,6 +365,35 @@ function collect_rates(string $from, string $mode, int $amount): array
             $quotes[] = make_quote($mode, $amount, 'OAPay', $oaRate, 0.0, $now, 'OAPay');
         } else {
             $failed[] = 'OAPay';
+        }
+    }
+
+    // Xe: bank-account payout, cheapest enabled way to pay. Its fee is added to what you pay.
+    $xe = json_decode((string) $bodies['xe'], true);
+    $xeBest = null;
+    foreach (($xe['quote']['individualQuotes'] ?? []) as $q) {
+        if (($q['deliveryMethod'] ?? '') !== 'BankAccount' || empty($q['isEnabled']) || empty($q['rate'])) {
+            continue;
+        }
+        $fee = (float) str_replace(',', '', (string) ($q['totalFees'] ?? '0'));
+        if ($xeBest === null || $fee < $xeBest['fee'] || ($fee === $xeBest['fee'] && $q['rate'] > $xeBest['rate'])) {
+            $xeBest = ['rate' => (float) $q['rate'], 'fee' => $fee];
+        }
+    }
+    if ($xeBest) {
+        $quotes[] = make_quote($mode, $amount, 'Xe', $xeBest['rate'], $xeBest['fee'], $now, 'Xe');
+    } else {
+        $failed[] = 'Xe';
+    }
+
+    // BOSS Money (US only): standard rate; the higher first-transfer rate is not used. No fee is published.
+    if (isset($bodies['boss'])) {
+        $boss = json_decode((string) $bodies['boss'], true);
+        $bossRate = (float) ($boss['base_sell_rate'] ?? 0);
+        if ($bossRate > 0) {
+            $quotes[] = make_quote($mode, $amount, 'BOSS Money', $bossRate, null, $now, 'BOSS Money');
+        } else {
+            $failed[] = 'BOSS Money';
         }
     }
 
