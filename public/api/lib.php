@@ -39,6 +39,7 @@ const HISTORY_KEEP_DAYS = 180;
 // Sendwave is used when it answers, but it blocks requests from hosting servers.
 const WATCHED = [
     ['name' => 'Sendwave', 'url' => 'https://www.sendwave.com'],
+    ['name' => 'VeloRemit', 'url' => 'https://www.veloremit.com'],
     ['name' => 'LemFi', 'url' => 'https://lemfi.com'],
     ['name' => 'Remitly', 'url' => 'https://www.remitly.com'],
     ['name' => 'Monzo', 'url' => 'https://monzo.com'],
@@ -185,6 +186,8 @@ function collect_rates(string $from, string $mode, int $amount): array
     $lemfiLocale = ['GBP' => 'en-gb', 'USD' => 'en-us', 'CAD' => 'en-ca'][$from];
     $wiseParam = $mode === 'send' ? "sendAmount=$amount" : "recipientGetsAmount=$amount";
     $swType = $mode === 'send' ? 'SEND' : 'RECEIVE';
+    // OAPay runs one rate feed per sending country; it has no Canada feed.
+    $oapayHost = ['GBP' => 'uk-api.oapay.co', 'USD' => 'us-api.oapay.co'][$from] ?? null;
 
     $bodies = fetch_all([
         'wise' => ['url' => "https://api.wise.com/v4/comparisons/?sourceCurrency=$from&targetCurrency=NGN&$wiseParam"],
@@ -196,7 +199,8 @@ function collect_rates(string $from, string $mode, int $amount): array
         ],
         'pesa' => ['url' => 'https://backend-api.prod.pesapeer.com/v2/public/currency-pairs', 'shared' => true],
         'lemfi' => ['url' => "https://lemfi.com/$lemfiLocale/exchange-rate/" . strtolower($from) . '-to-ngn', 'shared' => true],
-    ]);
+        'nala' => ['url' => 'https://partners-api.prod.nala-api.com/v1/fx/rates', 'shared' => true],
+    ] + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
 
     $now = gmdate('Y-m-d\TH:i:s\Z');
     $quotes = [];
@@ -292,6 +296,39 @@ function collect_rates(string $from, string $mode, int $amount): array
         $quotes[] = make_quote($mode, $amount, 'LemFi', $lemfiRate, 0.0, $now, 'LemFi');
     } else {
         $failed[] = 'LemFi';
+    }
+
+    // NALA's public FX feed. It also lists rates NALA collects for other providers; only NALA's own are used.
+    // No fee is published there, so it shows as "No fee listed" like Pesa and Taptap Send.
+    $nala = json_decode((string) $bodies['nala'], true);
+    $nalaRate = 0.0;
+    $nalaAt = $now;
+    foreach ((is_array($nala) ? ($nala['data'] ?? []) : []) as $r) {
+        if (($r['provider_name'] ?? '') === 'NALA' && ($r['source_currency'] ?? '') === $from && ($r['destination_currency'] ?? '') === 'NGN') {
+            $nalaRate = (float) $r['rate'];
+            $nalaAt = (string) ($r['created_at'] ?? $now);
+        }
+    }
+    if ($nalaRate > 0) {
+        $quotes[] = make_quote($mode, $amount, 'NALA', $nalaRate, null, $nalaAt, 'NALA');
+    } elseif ($from !== 'CAD') {
+        $failed[] = 'NALA';
+    }
+
+    // OAPay public exchange rates; its site says transfers carry no charges.
+    if ($oapayHost) {
+        $oa = json_decode((string) ($bodies['oapay'] ?? ''), true);
+        $oaRate = 0.0;
+        foreach ((is_array($oa) ? ($oa['results'] ?? []) : []) as $r) {
+            if (($r['source_currency'] ?? '') === $from && ($r['destination_currency'] ?? '') === 'NGN') {
+                $oaRate = (float) $r['sell_rate'];
+            }
+        }
+        if ($oaRate > 0) {
+            $quotes[] = make_quote($mode, $amount, 'OAPay', $oaRate, 0.0, $now, 'OAPay');
+        } else {
+            $failed[] = 'OAPay';
+        }
     }
 
     // Mid-market fallback when the Wise feed is down.

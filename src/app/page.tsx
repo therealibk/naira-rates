@@ -41,8 +41,8 @@ export default function Home() {
             <h3>What the amounts include</h3>
             <p>
               &ldquo;You pay&rdquo; is the total you send, fee included. &ldquo;They get&rdquo; is what
-              lands after the fee, at the standard rate. Pesa and Taptap Send don&apos;t publish a fee,
-              so they show &ldquo;No fee listed&rdquo; and count as fee-free. Going from Nigeria,
+              lands after the fee, at the standard rate. Pesa, Taptap Send and NALA don&apos;t publish a
+              fee, so they show &ldquo;No fee listed&rdquo; and count as fee-free. Going from Nigeria,
               Eversend takes its fee from the pounds or dollars that arrive. New-customer offers are
               noted under the provider but not used for the ranking.
             </p>
