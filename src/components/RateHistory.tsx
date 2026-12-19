@@ -7,17 +7,10 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 const REFRESH_MS = 15 * 60_000;
 const MID = "Mid-market";
 
-/** Fixed colour per provider, so a provider keeps its colour whatever is shown or hidden. */
-const SERIES_COLORS: Record<string, string> = {
-  Pesa: "#257de0",
-  Wise: "#f47230",
-  "Taptap Send": "#00b894",
-  LemFi: "#f2a600",
-  "Western Union": "#ee7fac",
-  Xoom: "#008a17",
-  Sendwave: "#6a4ce2",
-};
-const ORDER = Object.keys(SERIES_COLORS);
+/** One line, the best rate at each moment (with sixteen-plus providers, a line each is unreadable). */
+const BEST_COLOR = "var(--note)";
+/** Fewer readings than this and the chart says it is still filling in. */
+const MIN_POINTS = 4;
 
 const RANGES = [
   { days: 1, label: "24 hours" },
@@ -84,7 +77,6 @@ export function RateHistory({ currency }: { currency: Currency }) {
   const [days, setDays] = useState<Days>(7);
   const [data, setData] = useState<History | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [hover, setHover] = useState<number | null>(null);
   const [width, setWidth] = useState(720);
   // A callback ref, because the chart box only exists once there is history to draw.
@@ -125,26 +117,35 @@ export function RateHistory({ currency }: { currency: Currency }) {
 
   const fresh = data?.currency === currency && data.days === days ? data : null;
 
-  // Providers in fixed order, then any provider the colour list doesn't know yet.
-  const names = useMemo(() => {
-    const keys = Object.keys(fresh?.series ?? {}).filter((k) => k !== MID && (fresh?.series[k].length ?? 0) > 0);
-    return [...ORDER.filter((k) => keys.includes(k)), ...keys.filter((k) => !ORDER.includes(k)).sort()];
-  }, [fresh]);
+  const names = useMemo(
+    () => Object.keys(fresh?.series ?? {}).filter((k) => k !== MID && (fresh?.series[k].length ?? 0) > 0).sort(),
+    [fresh],
+  );
   const mid = useMemo(() => fresh?.series[MID] ?? [], [fresh]);
-  const shown = names.filter((n) => !hidden.has(n) && SERIES_COLORS[n]);
+
+  // The highest rate any provider offered in each time slot, and who offered it.
+  const best = useMemo(() => {
+    const byT = new Map<number, { r: number; n: string }>();
+    for (const n of names)
+      for (const [t, r] of fresh!.series[n]) {
+        const cur = byT.get(t);
+        if (!cur || r > cur.r) byT.set(t, { r, n });
+      }
+    return [...byT.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, ...v }));
+  }, [names, fresh]);
+  const bestPts = useMemo<Point[]>(() => best.map((b) => [b.t, b.r]), [best]);
 
   const times = useMemo(() => {
-    const all = new Set<number>();
-    for (const n of names) for (const [t] of fresh!.series[n]) all.add(t);
+    const all = new Set<number>(best.map((b) => b.t));
     for (const [t] of mid) all.add(t);
     return [...all].sort((a, b) => a - b);
-  }, [names, mid, fresh]);
+  }, [best, mid]);
 
   const plotW = width - M.left - M.right;
   const plotH = H - M.top - M.bottom;
-  const enough = times.length >= 2;
+  const enough = bestPts.length >= MIN_POINTS;
 
-  const visibleRates = [...shown.flatMap((n) => fresh!.series[n].map((p) => p[1])), ...mid.map((p) => p[1])];
+  const visibleRates = [...bestPts.map((p) => p[1]), ...mid.map((p) => p[1])];
   const lo = visibleRates.length ? Math.min(...visibleRates) : 0;
   const hi = visibleRates.length ? Math.max(...visibleRates) : 1;
   const pad = Math.max((hi - lo) * 0.08, 1);
@@ -183,13 +184,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
   };
 
   const hoverT = hover !== null ? times[hover] : null;
-  const readout =
-    hoverT === null
-      ? []
-      : shown
-          .map((n) => ({ n, r: at(n, hoverT) }))
-          .filter((v): v is { n: string; r: number } => v.r !== undefined)
-          .sort((a, b) => b.r - a.r);
+  const bestAtHover = hoverT === null ? undefined : best.find((b) => b.t === hoverT);
   const midAtHover = hoverT === null ? undefined : at(MID, hoverT);
 
   // Summary per provider for the table and the headline.
@@ -227,7 +222,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
         <p className="empty">Loading rate history…</p>
       ) : !enough ? (
         <p className="empty">
-          Rate history is still building. A reading is saved every 15 minutes, so the chart fills in over
+          Rate history is still building. Rates are saved every 15 minutes, so the chart fills in over
           the next few hours.
         </p>
       ) : (
@@ -242,28 +237,13 @@ export function RateHistory({ currency }: { currency: Currency }) {
             </p>
           )}
 
-          <ul className="legend" aria-label="Show or hide providers">
-            {names.map((n) => (
-              <li key={n}>
-                <button
-                  type="button"
-                  aria-pressed={!hidden.has(n)}
-                  onClick={() =>
-                    setHidden((h) => {
-                      const next = new Set(h);
-                      if (next.has(n)) next.delete(n);
-                      else next.add(n);
-                      return next;
-                    })
-                  }
-                >
-                  <svg width="16" height="8" aria-hidden="true">
-                    <line x1="1" y1="4" x2="15" y2="4" stroke={SERIES_COLORS[n] ?? "var(--muted)"} strokeWidth="2.5" strokeLinecap="round" />
-                  </svg>
-                  {n}
-                </button>
-              </li>
-            ))}
+          <ul className="legend" aria-label="Lines on the chart">
+            <li className="legend-ref">
+              <svg width="16" height="8" aria-hidden="true">
+                <line x1="1" y1="4" x2="15" y2="4" stroke={BEST_COLOR} strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+              Best rate from any app
+            </li>
             {mid.length > 0 && (
               <li className="legend-ref">
                 <svg width="16" height="8" aria-hidden="true">
@@ -280,7 +260,7 @@ export function RateHistory({ currency }: { currency: Currency }) {
               height={H}
               role="img"
               tabIndex={0}
-              aria-label={`Line chart of each provider's ${currency} to naira rate over the last ${range.label}. Use the left and right arrow keys to read values. The numbers are also in the table below.`}
+              aria-label={`Line chart of the best ${currency} to naira rate from any app over the last ${range.label}, with the mid-market rate. Use the left and right arrow keys to read values. Each provider's numbers are in the table below.`}
               onKeyDown={onKey}
               onBlur={() => setHover(null)}
             >
@@ -304,21 +284,16 @@ export function RateHistory({ currency }: { currency: Currency }) {
 
               {mid.length > 1 && <path d={path(mid)} className="ref-line" />}
 
-              {shown.map((n) => (
-                <path key={n} d={path(fresh.series[n])} fill="none" stroke={SERIES_COLORS[n]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-              ))}
-              {shown.map((n) => {
-                const pts = fresh.series[n];
-                const [t, r] = pts[pts.length - 1];
-                return <circle key={n} cx={x(t)} cy={y(r)} r="4" fill={SERIES_COLORS[n]} stroke="#fff" strokeWidth="2" />;
-              })}
+              <path d={path(bestPts)} fill="none" stroke={BEST_COLOR} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+              {(() => {
+                const [t, r] = bestPts[bestPts.length - 1];
+                return <circle cx={x(t)} cy={y(r)} r="4" fill={BEST_COLOR} stroke="#fff" strokeWidth="2" />;
+              })()}
 
               {hoverT !== null && (
                 <g aria-hidden="true">
                   <line x1={x(hoverT)} x2={x(hoverT)} y1={M.top} y2={H - M.bottom} className="crosshair" />
-                  {readout.map(({ n, r }) => (
-                    <circle key={n} cx={x(hoverT)} cy={y(r)} r="4" fill={SERIES_COLORS[n]} stroke="#fff" strokeWidth="2" />
-                  ))}
+                  {bestAtHover && <circle cx={x(hoverT)} cy={y(bestAtHover.r)} r="4" fill={BEST_COLOR} stroke="#fff" strokeWidth="2" />}
                 </g>
               )}
 
@@ -342,15 +317,15 @@ export function RateHistory({ currency }: { currency: Currency }) {
               >
                 <p className="tip-when">{when(hoverT, days)}</p>
                 <ul>
-                  {readout.map(({ n, r }) => (
-                    <li key={n}>
+                  {bestAtHover && (
+                    <li>
                       <svg width="12" height="8" aria-hidden="true">
-                        <line x1="1" y1="4" x2="11" y2="4" stroke={SERIES_COLORS[n]} strokeWidth="2.5" strokeLinecap="round" />
+                        <line x1="1" y1="4" x2="11" y2="4" stroke={BEST_COLOR} strokeWidth="2.5" strokeLinecap="round" />
                       </svg>
-                      <strong>{rateText(r)}</strong>
-                      <span>{n}</span>
+                      <strong>{rateText(bestAtHover.r)}</strong>
+                      <span>{bestAtHover.n}</span>
                     </li>
-                  ))}
+                  )}
                   {midAtHover !== undefined && (
                     <li className="tip-ref">
                       <svg width="12" height="8" aria-hidden="true">

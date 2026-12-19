@@ -5,6 +5,7 @@ import { LogoMark } from "./Logo";
 import { CA, GB, NG, US } from "country-flag-icons/react/1x1";
 import { ArrowsDownUpIcon, ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { providerInfo } from "@/lib/providers";
+import { RateHistory } from "./RateHistory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CURRENCIES,
@@ -605,6 +606,8 @@ export function RateBoard({ photo }: { photo: ReactNode }) {
           </p>
         )}
       </section>
+
+      <RateHistory currency={currency} />
       </main>
     </>
   );
