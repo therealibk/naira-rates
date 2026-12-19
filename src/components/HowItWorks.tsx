@@ -6,8 +6,8 @@ import { GB, NG } from "country-flag-icons/react/1x1";
 import { providerInfo } from "@/lib/providers";
 import type { Quote, RatesResult } from "@/lib/currencies";
 
-// Same base as the rate board: relative on the live site, NEXT_PUBLIC_API_BASE for local dev.
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+// Same base as the rate board: the site root on the live site, NEXT_PUBLIC_API_BASE for local dev.
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/";
 
 // Cards are about 400px wide on desktop and up to 29rem when stacked.
 const PHOTO_SIZES = "(max-width: 960px) min(calc(100vw - 3.5rem), 29rem), 400px";

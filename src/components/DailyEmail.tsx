@@ -5,8 +5,8 @@ import { CA, GB, NG, US } from "country-flag-icons/react/1x1";
 import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import type { Currency, RatesResult } from "@/lib/currencies";
 
-// Same base as the rate board: relative on the live site, NEXT_PUBLIC_API_BASE for local dev.
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+// Same base as the rate board: the site root on the live site, NEXT_PUBLIC_API_BASE for local dev.
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/";
 const CYCLE_MS = 3500;
 
 type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };

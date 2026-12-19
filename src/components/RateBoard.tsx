@@ -21,8 +21,8 @@ import {
 } from "@/lib/currencies";
 
 const POLL_MS = 60_000;
-// Relative so it works at a domain root or in a subfolder; set NEXT_PUBLIC_API_BASE for local dev.
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+// From the site root, so it works on inner pages like /pounds-to-naira/; set NEXT_PUBLIC_API_BASE for local dev.
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/";
 const DEFAULT_CURRENCY: Currency = "GBP";
 const DEFAULT_DIR: Direction = "in";
 const DEFAULT_MODE: Mode = "send";

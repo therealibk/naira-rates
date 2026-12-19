@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CURRENCY_META, type Currency } from "@/lib/currencies";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/";
 const REFRESH_MS = 15 * 60_000;
 const MID = "Mid-market";
 
