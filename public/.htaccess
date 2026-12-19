@@ -1,5 +1,12 @@
 Options -Indexes
 
+# One address for search engines: www goes to the bare domain.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP_HOST} ^www\.bestnairarates\.com$ [NC]
+  RewriteRule ^ https://bestnairarates.com%{REQUEST_URI} [L,R=301]
+</IfModule>
+
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"

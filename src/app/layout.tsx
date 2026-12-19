@@ -15,7 +15,19 @@ const sans = IBM_Plex_Sans({
   weight: ["400", "500", "600"],
 });
 
+const SITE = "https://bestnairarates.com";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: SITE,
+    siteName: "Best Naira Rates",
+    title: "Who gives you the most naira today?",
+    description:
+      "Live pound, dollar and Canadian dollar to naira rates from money transfer apps, ranked by how much your recipient gets.",
+  },
   title: "Naira Rates: who gives the most naira right now",
   description:
     "Live pound, dollar and Canadian dollar to naira rates from money transfer apps, ranked by how much your recipient gets in Nigeria.",
