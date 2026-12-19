@@ -1,0 +1,219 @@
+/*
+ * The route pages' server-written block (api/snapshot.php, route_snapshot_html), in the style of
+ * Monarch's "Every transaction in one list": heading and today's facts as text on the left,
+ * the top apps in one white list card on the right.
+ */
+
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(2rem, 6vw, 5rem);
+  align-items: start;
+}
+
+/* The server-written wrapper steps aside, so its parts sit in the section's grid. */
+.root > div {
+  display: contents;
+}
+
+.root > h2 {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 1.25rem;
+}
+
+.root [data-k="summary"] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.root [data-k="summary"] ul {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.root [data-k="summary"] li {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--rule);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.root [data-k="summary"] li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.root [data-k="summary"] p {
+  max-width: 52ch;
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.root [data-k="card"] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 40 20 / 0.08), 0 16px 40px -12px rgb(0 40 20 / 0.2);
+}
+
+.root [data-k="head"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  max-width: none;
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.root [data-k="head"] strong {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.root [data-k="rows"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root [data-k="rows"] li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.root [data-k="rows"] a,
+.root [data-k="rows"] li > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1.25rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.root [data-k="rows"] img,
+.root [data-k="initials"] {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 28 16 / 0.1);
+}
+
+.root [data-k="rows"] img[data-look="dark"] {
+  background: #000;
+  object-fit: contain;
+  padding: 0.45rem;
+}
+
+.root [data-k="rows"] img[data-look="contain"] {
+  object-fit: contain;
+  padding: 0.3rem;
+}
+
+.root [data-k="initials"] {
+  display: grid;
+  place-items: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.root [data-k="who"] {
+  display: grid;
+  min-width: 0;
+}
+
+.root [data-k="name"] {
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+
+.root [data-k="best"] {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--note);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  vertical-align: 0.0625rem;
+}
+
+.root [data-k="sub"] {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fee and rate each stay whole, so a narrow row breaks between them, never inside "per £1". */
+.root [data-k="sub"] span {
+  white-space: nowrap;
+}
+
+.root [data-k="gets"] {
+  font-weight: 700;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .root [data-k="rows"] a {
+    transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .root [data-k="rows"] a:hover {
+    background: var(--paper-deep);
+  }
+}
+
+.root [data-k="rows"] a:focus-visible {
+  outline: 2px solid var(--note);
+  outline-offset: -2px;
+}
+
+/* Tablets and phones: heading, facts, then the card, stacked. */
+@media (max-width: 860px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .root > h2,
+  .root [data-k="summary"],
+  .root [data-k="card"] {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .root [data-k="card"] {
+    margin-top: 2rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .root [data-k="rows"] a,
+  .root [data-k="rows"] li > div,
+  .root [data-k="head"] {
+    padding-inline: 1rem;
+  }
+
+  .root [data-k="rows"] a,
+  .root [data-k="rows"] li > div {
+    gap: 0.75rem;
+  }
+
+  .root [data-k="gets"] {
+    font-size: 1rem;
+  }
+}

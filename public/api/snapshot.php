@@ -65,41 +65,88 @@ function snapshot_html(array $results, int $amount, int $now): string
         . SNAPSHOT_END;
 }
 
-/** Every app for one route, best first: the table on that route's page (e.g. /pounds-to-naira/). */
-function route_snapshot_html(array $result, string $cur, int $amount, int $now, int $limit = 10): string
+/**
+ * Website and logo per app, for the route pages' ranked list. A copy of src/lib/providers.ts
+ * (name => [url, logo, look]); update both when an app is added.
+ */
+const SNAPSHOT_PROVIDERS = [
+    'Yolat' => ['https://yolat.com', '/logos/yolat.svg', 'contain'],
+    'Prune' => ['https://prunepayments.com', '/logos/prune.png', ''],
+    'SendOva' => ['https://sendova.co.uk', '/logos/sendova.png', ''],
+    'Cela Remit' => ['https://www.celaremit.com', '/logos/cela-remit.svg', ''],
+    'Pesa' => ['https://www.pesa.co', '/logos/pesa.png', 'dark'],
+    'NALA' => ['https://www.nala.com', '/logos/nala.png', ''],
+    'Wise' => ['https://wise.com', '/logos/wise.png', ''],
+    'LemFi' => ['https://lemfi.com', '/logos/lemfi.png', ''],
+    'Paystro' => ['https://www.paystro.com', '/logos/paystro.png', ''],
+    'Taptap Send' => ['https://www.taptapsend.com', '/logos/taptap-send.png', ''],
+    'OAPay' => ['https://www.oapay.co', '/logos/oapay.png', ''],
+    'Xe' => ['https://www.xe.com', '/logos/xe.png', ''],
+    'Sendwave' => ['https://www.sendwave.com', '/logos/sendwave.png', ''],
+    'WorldRemit' => ['https://www.worldremit.com', '/logos/worldremit.png', ''],
+    'Western Union' => ['https://www.westernunion.com', '/logos/western-union.png', ''],
+    'Xoom' => ['https://www.xoom.com', '/logos/xoom.png', ''],
+    'Eversend' => ['https://eversend.co', '/logos/eversend.png', ''],
+    'CadRemit' => ['https://cadremit.com', '/logos/cadremit.png', ''],
+    'BOSS Money' => ['https://www.bossmoney.com', '/logos/boss-money.png', 'contain'],
+    'Remitly' => ['https://www.remitly.com', '/logos/remitly.png', ''],
+];
+
+/**
+ * One route's page (e.g. /pounds-to-naira/): a summary of today's figures beside a card with
+ * the top apps ranked by what arrives, one row each with its logo.
+ */
+function route_snapshot_html(array $result, string $cur, int $amount, int $now, int $limit = 5): string
 {
-    $quotes = array_slice($result['quotes'] ?? [], 0, $limit);
-    if (!$quotes) {
+    $all = $result['quotes'] ?? [];
+    if (!$all) {
         return '';
     }
     $e = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $naira = fn(float $v, int $dp = 0): string => '₦' . number_format($v, $dp);
     $sym = SNAPSHOT_ROUTES[$cur][1];
     $sent = $sym . number_format($amount);
+    $fee = fn(array $q): string => $q['fee'] === null ? 'Fee not listed'
+        : ((float) $q['fee'] === 0.0 ? 'No fee' : $sym . number_format((float) $q['fee'], 2) . ' fee');
 
-    $rows = '';
-    foreach ($quotes as $q) {
-        $fee = $q['fee'] === null ? 'Not listed' : ((float) $q['fee'] === 0.0 ? 'No fee' : $sym . number_format((float) $q['fee'], 2));
-        $rows .= '<tr>'
-            . '<th scope="row">' . $e($q['provider']) . '</th>'
-            . '<td data-label="Rate">' . $naira($q['rate'], 2) . ' per ' . $sym . '1</td>'
-            . '<td data-label="Fee">' . $fee . '</td>'
-            . '<td data-label="' . $sent . ' gets">' . $naira($q['received']) . '</td>'
-            . '</tr>';
+    // The summary box, in the style of RemitFinder's "snapshot today".
+    $best = $all[0];
+    $low = $all[count($all) - 1];
+    $gap = (float) $best['received'] - (float) $low['received'];
+    $free = count(array_filter($all, fn($q) => $q['fee'] !== null && (float) $q['fee'] === 0.0));
+    $facts = '<li><strong>Most naira:</strong> ' . $e($best['provider']) . ' gives ' . $naira($best['received'])
+        . ' for ' . $sent . ', ' . lcfirst($fee($best)) . '.</li>';
+    if (count($all) > 1 && $gap >= 1) {
+        $facts .= '<li><strong>Difference:</strong> up to ' . $naira($gap) . ' more than the app that pays least, out of '
+            . count($all) . ' apps checked.</li>';
     }
-    $mid = isset($result['midMarket']) && $result['midMarket']
-        ? ' The mid-market rate was ' . $naira((float) $result['midMarket'], 2) . ' per ' . $sym . '1.'
-        : '';
+    $facts .= '<li><strong>No fee:</strong> ' . $free . ' of ' . count($all) . ' apps charge no fee for ' . $sent . '.</li>';
+    if (!empty($result['midMarket'])) {
+        $facts .= '<li><strong>Mid-market rate:</strong> ' . $naira((float) $result['midMarket'], 2) . ' per ' . $sym . '1.</li>';
+    }
     $uk = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/London'));
 
+    $rows = '';
+    foreach (array_slice($all, 0, $limit) as $i => $q) {
+        [$url, $logo, $look] = SNAPSHOT_PROVIDERS[$q['provider']] ?? ['', '', ''];
+        $mark = $logo !== ''
+            ? '<img src="' . $e($logo) . '" alt="" width="40" height="40" loading="lazy"' . ($look ? ' data-look="' . $look . '"' : '') . '>'
+            : '<span data-k="initials" aria-hidden="true">' . $e(mb_substr($q['provider'], 0, 2)) . '</span>';
+        $body = $mark
+            . '<span data-k="who"><span data-k="name">' . $e($q['provider']) . ($i === 0 ? ' <span data-k="best">Best</span>' : '') . '</span>'
+            . '<span data-k="sub"><span>' . $fee($q) . ',</span> <span>' . $naira($q['rate'], 2) . ' per ' . $sym . '1</span></span></span>'
+            . '<span data-k="gets">' . $naira($q['received']) . '</span>';
+        $rows .= '<li' . ($i === 0 ? ' data-best' : '') . '>'
+            . ($url !== '' ? '<a href="' . $e($url) . '" target="_blank" rel="noopener noreferrer">' . $body . '</a>' : '<div>' . $body . '</div>')
+            . '</li>';
+    }
+
+    // Monarch-style: the facts as text on one side, the top apps in one list card on the other.
     return SNAPSHOT_START
-        . '<table>'
-        . '<caption>Checked ' . $uk->format('j F Y') . ' at ' . $uk->format('H:i') . ' UK time, for ' . $sent
-        . ', ranked by how much naira arrives after fees.' . $mid
-        . ' Check the final amount in the app before you send.</caption>'
-        . '<thead><tr><th scope="col">App</th><th scope="col">Rate</th><th scope="col">Fee</th><th scope="col">' . $sent . ' gets</th></tr></thead>'
-        . '<tbody>' . $rows . '</tbody>'
-        . '</table>'
+        . '<div data-k="summary"><ul>' . $facts . '</ul>'
+        . '<p>Checked ' . $uk->format('j F Y') . ' at ' . $uk->format('H:i') . ' UK time. Check the final amount in the app before you send.</p></div>'
+        . '<div data-k="card"><p data-k="head"><strong>Top ' . min($limit, count($all)) . ' apps</strong><span>' . $sent . ' gets</span></p>'
+        . '<ol data-k="rows">' . $rows . '</ol></div>'
         . SNAPSHOT_END;
 }
 

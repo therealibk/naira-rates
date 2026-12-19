@@ -15,12 +15,15 @@ const PLACEHOLDER =
 export function RatesSnapshot({
   id = "rates-today",
   title = "Best rates to send money to Nigeria today",
+  className = "",
 }: {
   id?: string;
   title?: string;
+  /** Extra styles for the server-written HTML, e.g. the route pages' ranked list. */
+  className?: string;
 } = {}) {
   return (
-    <section className={`shell ${styles.root}`} id={id} aria-labelledby={`${id}-title`}>
+    <section className={`shell ${styles.root} ${className}`} id={id} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{title}</h2>
       <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: PLACEHOLDER }} />
     </section>
