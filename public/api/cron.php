@@ -42,8 +42,7 @@ foreach (array_keys(CURRENCIES) as $from) {
 }
 
 // Today's best rates, written into the homepage's HTML for search engines.
-$line = write_snapshot($inResults, REFERENCE_AMOUNT);
-if ($line !== null) {
+foreach (write_snapshot($inResults, REFERENCE_AMOUNT) as $line) {
     echo gmdate('c') . " $line\n";
 }
 

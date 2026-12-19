@@ -5,7 +5,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Send to Nigeria",
     links: [
-      { label: "Pounds to naira", href: "#to-nigeria-gbp" },
+      { label: "Pounds to naira", href: "/pounds-to-naira/" },
       { label: "Dollars to naira", href: "#to-nigeria-usd" },
       { label: "Canadian dollars to naira", href: "#to-nigeria-cad" },
     ],

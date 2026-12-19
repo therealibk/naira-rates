@@ -12,10 +12,16 @@ const PLACEHOLDER =
   "<!--snapshot:start--><p>Today's best rates appear here once they have been checked. " +
   "The comparison above always shows the live rates.</p><!--snapshot:end-->";
 
-export function RatesSnapshot() {
+export function RatesSnapshot({
+  id = "rates-today",
+  title = "Best rates to send money to Nigeria today",
+}: {
+  id?: string;
+  title?: string;
+} = {}) {
   return (
-    <section className={`shell ${styles.root}`} id="rates-today" aria-labelledby="rates-today-title">
-      <h2 id="rates-today-title">Best rates to send money to Nigeria today</h2>
+    <section className={`shell ${styles.root}`} id={id} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
       <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: PLACEHOLDER }} />
     </section>
   );

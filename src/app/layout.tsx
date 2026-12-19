@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     description:
       "Compare today's pound, dollar and Canadian dollar to naira transfer rates, ranked by how much arrives in Nigeria after fees.",
   },
-  title: "Pounds to Naira Today: Compare Transfer Rates | Best Naira Rates",
+  title: "Compare Pound, Dollar and CAD to Naira Rates Today | Best Naira Rates",
   description:
     "Compare today's pound, dollar and Canadian dollar to naira rates across money transfer apps, ranked by how much arrives in Nigeria after fees. Checked every 15 minutes.",
 };

@@ -65,26 +65,64 @@ function snapshot_html(array $results, int $amount, int $now): string
         . SNAPSHOT_END;
 }
 
-/**
- * Replaces the snapshot in index.html. Returns a log line, or null if nothing was written.
- * Only the first marker pair is touched: that is the one in the page's HTML (the copy inside
- * the page's script data is escaped, so it never matches).
- */
-function write_snapshot(array $results, int $amount, ?string $file = null): ?string
+/** Every app for one route, best first: the table on that route's page (e.g. /pounds-to-naira/). */
+function route_snapshot_html(array $result, string $cur, int $amount, int $now, int $limit = 10): string
 {
-    $file ??= dirname(__DIR__) . '/index.html';
+    $quotes = array_slice($result['quotes'] ?? [], 0, $limit);
+    if (!$quotes) {
+        return '';
+    }
+    $e = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $naira = fn(float $v, int $dp = 0): string => '₦' . number_format($v, $dp);
+    $sym = SNAPSHOT_ROUTES[$cur][1];
+    $sent = $sym . number_format($amount);
+
+    $rows = '';
+    foreach ($quotes as $q) {
+        $fee = $q['fee'] === null ? 'Not listed' : ((float) $q['fee'] === 0.0 ? 'No fee' : $sym . number_format((float) $q['fee'], 2));
+        $rows .= '<tr>'
+            . '<th scope="row">' . $e($q['provider']) . '</th>'
+            . '<td data-label="Rate">' . $naira($q['rate'], 2) . ' per ' . $sym . '1</td>'
+            . '<td data-label="Fee">' . $fee . '</td>'
+            . '<td data-label="' . $sent . ' gets">' . $naira($q['received']) . '</td>'
+            . '</tr>';
+    }
+    $mid = isset($result['midMarket']) && $result['midMarket']
+        ? ' The mid-market rate was ' . $naira((float) $result['midMarket'], 2) . ' per ' . $sym . '1.'
+        : '';
+    $uk = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/London'));
+
+    return SNAPSHOT_START
+        . '<table>'
+        . '<caption>Checked ' . $uk->format('j F Y') . ' at ' . $uk->format('H:i') . ' UK time, for ' . $sent
+        . ', ranked by how much naira arrives after fees.' . $mid
+        . ' Check the final amount in the app before you send.</caption>'
+        . '<thead><tr><th scope="col">App</th><th scope="col">Rate</th><th scope="col">Fee</th><th scope="col">' . $sent . ' gets</th></tr></thead>'
+        . '<tbody>' . $rows . '</tbody>'
+        . '</table>'
+        . SNAPSHOT_END;
+}
+
+/** Route pages that get a table, by currency (to Nigeria). */
+const SNAPSHOT_PAGES = ['GBP' => 'pounds-to-naira'];
+
+/**
+ * Swaps the first marker pair in $file for $fresh. Only the first pair is touched: that is the
+ * one in the page's HTML (the copy inside the page's script data is escaped, so it never matches).
+ */
+function snapshot_put(string $file, string $fresh, string $label): ?string
+{
+    if ($fresh === '') {
+        return null;
+    }
     $html = @file_get_contents($file);
     if ($html === false) {
-        return 'snapshot: index.html not found';
+        return "snapshot $label: page not found";
     }
     $start = strpos($html, SNAPSHOT_START);
     $end = $start === false ? false : strpos($html, SNAPSHOT_END, $start);
     if ($start === false || $end === false) {
-        return 'snapshot: markers not found';
-    }
-    $fresh = snapshot_html($results, $amount, time());
-    if ($fresh === '') {
-        return null;
+        return "snapshot $label: markers not found";
     }
     $out = substr($html, 0, $start) . $fresh . substr($html, $end + strlen(SNAPSHOT_END));
 
@@ -92,7 +130,21 @@ function write_snapshot(array $results, int $amount, ?string $file = null): ?str
     $tmp = $file . '.tmp';
     if (@file_put_contents($tmp, $out) === false || !@rename($tmp, $file)) {
         @unlink($tmp);
-        return 'snapshot: could not write index.html';
+        return "snapshot $label: could not write the page";
     }
-    return 'snapshot: updated';
+    return "snapshot $label: updated";
+}
+
+/** Updates the homepage table, then each route page's table. Returns log lines. */
+function write_snapshot(array $results, int $amount, ?string $root = null): array
+{
+    $root ??= dirname(__DIR__);
+    $now = time();
+    $lines = [snapshot_put("$root/index.html", snapshot_html($results, $amount, $now), 'home')];
+    foreach (SNAPSHOT_PAGES as $cur => $dir) {
+        if (isset($results[$cur])) {
+            $lines[] = snapshot_put("$root/$dir/index.html", route_snapshot_html($results[$cur], $cur, $amount, $now), $dir);
+        }
+    }
+    return array_values(array_filter($lines));
 }

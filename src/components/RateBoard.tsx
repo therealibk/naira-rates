@@ -99,7 +99,11 @@ function ProviderLogo({ name }: { name: string }) {
   );
 }
 
-export function RateBoard({ photo }: { photo: ReactNode }) {
+/**
+ * heading and intro replace the hero's h1 and the "to Nigeria" intro on route pages such as
+ * /pounds-to-naira/. The homepage passes neither.
+ */
+export function RateBoard({ photo, heading, intro }: { photo: ReactNode; heading?: string; intro?: string }) {
   const [dir, setDir] = useState<Direction>(DEFAULT_DIR);
   const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
@@ -327,10 +331,11 @@ export function RateBoard({ photo }: { photo: ReactNode }) {
 
         <div className="shell hero-grid">
           <div className="hero-copy">
-            <h1 className="headline">Who gives you the most naira today?</h1>
+            <h1 className="headline">{heading ?? "Who gives you the most naira today?"}</h1>
             <p className="lede">
               {dir === "in"
-                ? "Compare live pound, dollar and Canadian dollar to naira rates from Wise, Remitly and more. Ranked by what arrives after fees."
+                ? (intro ??
+                  "Compare live pound, dollar and Canadian dollar to naira rates from Wise, Remitly and more. Ranked by what arrives after fees.")
                 : "Compare live naira to pound, dollar and Canadian dollar rates from money transfer apps. Ranked by what arrives after fees."}
             </p>
           </div>
