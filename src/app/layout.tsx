@@ -1,18 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-// latin-ext carries the naira sign (₦), which appears above the fold, so it is preloaded too.
-const display = IBM_Plex_Sans_Condensed({
-  variable: "--font-display",
-  subsets: ["latin", "latin-ext"],
-  weight: "700",
-});
-
-const sans = IBM_Plex_Sans({
+// Plus Jakarta Sans: closest free match to the Atlantic Money reference's Greycliff that also has the naira sign (₦).
+// latin-ext carries ₦, which appears above the fold, so it is preloaded too.
+const sans = Plus_Jakarta_Sans({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const SITE = "https://bestnairarates.com";
@@ -39,7 +34,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-GB" className={`${display.variable} ${sans.variable}`}>
+    <html lang="en-GB" className={sans.variable}>
       <body>{children}</body>
     </html>
   );

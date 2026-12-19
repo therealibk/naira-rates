@@ -1,5 +1,5 @@
-# Only rates.php and history.php answer the web. The shared code and the cron job are
+# Only rates.php, history.php and the email sign-up pages answer the web. The shared code and the cron job are
 # not served (cron.php also refuses anything but the command line).
-<FilesMatch "^(lib|cron)\.php$">
+<FilesMatch "^(lib|cron|mailer)\.php$">
   Require all denied
 </FilesMatch>

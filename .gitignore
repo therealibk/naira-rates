@@ -43,3 +43,6 @@ next-env.d.ts
 .deploy.env
 naira-rates-site.zip
 /public/api/data/*.sqlite*
+design-refs/
+/public/api/data/mail.ini
+/public/api/data/outbox/

@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { LogoMark } from "./Logo";
+import { CA, GB, NG, US } from "country-flag-icons/react/1x1";
+import { ArrowsDownUpIcon, ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react";
+import { providerInfo } from "@/lib/providers";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CURRENCIES,
   CURRENCY_META,
@@ -13,7 +18,6 @@ import {
   type Quote,
   type RatesResult,
 } from "@/lib/currencies";
-import { Guilloche } from "./Guilloche";
 
 const POLL_MS = 60_000;
 // Relative so it works at a domain root or in a subfolder; set NEXT_PUBLIC_API_BASE for local dev.
@@ -72,42 +76,29 @@ function ago(iso: string, now: number): string {
 /** Pesa and Taptap Send publish no fee; they are counted as fee-free and labelled as such. */
 const chargesFee = (q: Quote) => (q.fee ?? 0) > 0;
 
-function feeLabel(q: Quote, symbol: string): string {
-  if (q.fee === null) return "No fee listed";
-  if (q.fee === 0) return "No fee";
-  return `${money(symbol, q.fee)} fee, included`;
+/** The provider's own logo in a round mark, or its initials when we have no logo. */
+function ProviderLogo({ name }: { name: string }) {
+  const info = providerInfo(name);
+  if (!info) {
+    const initials = name
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+    return (
+      <span className="plogo plogo-initials" aria-hidden="true">
+        {initials}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="plogo" data-look={info.look} src={info.logo} alt="" width={40} height={40} loading="lazy" />
+  );
 }
 
-/** Eases from the previous value to the new one; jumps straight there with reduced motion. */
-function useTween(target: number, ms = 650): number {
-  const [value, setValue] = useState(target);
-  const from = useRef(target);
-
-  useEffect(() => {
-    const start = from.current;
-    if (start === target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      from.current = target;
-      setValue(target);
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now();
-    const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / ms);
-      const eased = 1 - Math.pow(1 - p, 3);
-      const v = start + (target - start) * eased;
-      from.current = v;
-      setValue(v);
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-
-  return value;
-}
-
-export function RateBoard() {
+export function RateBoard({ photo }: { photo: ReactNode }) {
   const [dir, setDir] = useState<Direction>(DEFAULT_DIR);
   const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
@@ -116,6 +107,7 @@ export function RateBoard() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [noFeeOnly, setNoFeeOnly] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [now, setNow] = useState(0);
   const loaded = useRef(false);
 
@@ -184,6 +176,27 @@ export function RateBoard() {
     };
   }, []);
 
+  // Footer links like #to-nigeria-usd set the calculator to that route and bring it back into view.
+  useEffect(() => {
+    const apply = () => {
+      const m = window.location.hash.match(/^#(to|from)-nigeria-(gbp|usd|cad)$/);
+      if (!m) return;
+      const next: Direction = m[1] === "to" ? "in" : "out";
+      setDir(next);
+      setMode("send");
+      setAmountText(String(clampAmount(NaN, "send", next)));
+      setCurrency(m[2].toUpperCase() as Currency);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+    };
+    const first = setTimeout(apply, 0);
+    window.addEventListener("hashchange", apply);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener("hashchange", apply);
+    };
+  }, []);
+
   // Data may lag the controls while a request is in flight; re-derive so figures always match what was typed.
   const matches = !!data && (data.direction ?? "in") === dir && data.currency === currency && data.mode === mode;
   const allQuotes = data && matches
@@ -194,11 +207,15 @@ export function RateBoard() {
     : [];
   const quotes = noFeeOnly ? allQuotes.filter((q) => !chargesFee(q)) : allQuotes;
   const hiddenCount = allQuotes.length - quotes.length;
-
+  const TOP_COUNT = 6;
+  const shown = showAll ? quotes : quotes.slice(0, TOP_COUNT);
   const best = quotes[0];
+  const worst = quotes.length > 1 ? quotes[quotes.length - 1] : undefined;
+  // Send mode: how much less arrives than with the best. Receive mode: how much more it costs.
+  const gapToBest = (q: Quote) => (best ? (mode === "send" ? best.received - q.received : q.pay - best.pay) : 0);
+  const fmtGap = (v: number) => (mode === "send" ? fmtGet(v) : fmtSend(v));
   const runnerUp = quotes[1];
   const headline = best ? (mode === "send" ? best.received : best.pay) : 0;
-  const shown = useTween(headline);
 
   // Switching mode carries the current best result across, so the numbers stay comparable.
   const switchMode = (next: Mode) => {
@@ -220,146 +237,196 @@ export function RateBoard() {
     setAmountText(String(clampAmount(NaN, "send", next)));
   };
 
-  const prefix = mode === "send" ? sendSymbol : getSymbol;
-  const displayAmount = amountText ? Number(amountText).toLocaleString("en-GB") : "";
+  // Each field shows either what was typed or the best provider's figure for it.
+  const fmtField = (n: number, isNaira: boolean) =>
+    isNaira
+      ? Math.round(n).toLocaleString("en-GB")
+      : n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const typed = amountText ? Number(amountText).toLocaleString("en-GB") : "";
+  const sendIsNaira = dir === "out";
+  const sendValue = mode === "send" ? typed : best ? fmtField(headline, sendIsNaira) : "";
+  const getValue = mode === "receive" ? typed : best ? fmtField(headline, !sendIsNaira) : "";
+  // Select the whole figure once the switched value has rendered, so typing replaces it.
+  const selectAll = (el: HTMLInputElement) => requestAnimationFrame(() => el.select());
+  const onType = (text: string) => setAmountText(text.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8));
+
+  // The sum between the two fields, as the best provider works it out.
+  const feeLine = !best
+    ? null
+    : best.fee === null
+      ? "fee not listed"
+      : best.fee === 0
+        ? "no fee"
+        : `${money(meta.symbol, best.fee)} fee`;
+  const rateLine = best
+    ? `1 ${currency} = ${best.rate.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} NGN`
+    : null;
+  const edge =
+    best && runnerUp
+      ? mode === "send"
+        ? `you get ${fmtGet(best.received - runnerUp.received)} more than with ${runnerUp.provider}`
+        : `you pay ${fmtSend(runnerUp.pay - best.pay)} less than with ${runnerUp.provider}`
+      : null;
+
+  // Round flag, currency code and a native dropdown, after AstroPay's converter.
+  const FLAGS = { GBP: GB, USD: US, CAD: CA, NGN: NG } as const;
+  const flag = (code: keyof typeof FLAGS) => {
+    const F = FLAGS[code];
+    return <F className="flag" aria-hidden="true" />;
+  };
+  const currencyPicker = (
+    <span className="ccy">
+      {flag(currency)}
+      <select
+        aria-label={dir === "in" ? "Currency you send" : "Currency that arrives"}
+        value={currency}
+        onChange={(e) => setCurrency(e.target.value as Currency)}
+      >
+        {CURRENCIES.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+  const nairaTag = (
+    <span className="ccy ccy-fixed">
+      {flag("NGN")}
+      NGN
+    </span>
+  );
 
   return (
     <>
-      <fieldset className="modes">
-        <legend className="modes-lead">Sending money</legend>
-        <label>
-          <input type="radio" name="dir" value="in" checked={dir === "in"} onChange={() => switchDir("in")} />
-          To Nigeria
-        </label>
-        <label>
-          <input type="radio" name="dir" value="out" checked={dir === "out"} onChange={() => switchDir("out")} />
-          From Nigeria
-        </label>
-      </fieldset>
-
-      <fieldset className="modes">
-        <legend className="modes-lead">Enter amount in</legend>
-        <label>
-          <input
-            type="radio"
-            name="mode"
-            value="send"
-            checked={mode === "send"}
-            onChange={() => switchMode("send")}
-          />
-          {sendName} ({sendSymbol})
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="mode"
-            value="receive"
-            checked={mode === "receive"}
-            onChange={() => switchMode("receive")}
-          />
-          {getName} ({getSymbol})
-        </label>
-      </fieldset>
-
-      <div className="controls">
-        <label className="amount">
-          <span aria-hidden="true">{prefix}</span>
-          <input
-            inputMode="numeric"
-            autoComplete="off"
-            aria-label={
-              mode === "send"
-                ? `Amount in ${sendName.toLowerCase()}, what you send`
-                : `Amount in ${getName.toLowerCase()}, what arrives in ${dir === "in" ? "Nigeria" : place}`
-            }
-            value={displayAmount}
-            onChange={(e) => setAmountText(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8))}
-          />
-        </label>
-
-        <fieldset className="corridors">
-          <legend className="sr-only">{dir === "in" ? "Sending from" : "Sending to"}</legend>
-          {CURRENCIES.map((c) => (
-            <label key={c}>
-              <input
-                type="radio"
-                name="currency"
-                value={c}
-                checked={currency === c}
-                onChange={() => setCurrency(c)}
-              />
-              {CURRENCY_META[c].symbol} {c}
+      <section className="hero" id="top">
+        <div className="hero-bg" aria-hidden="true">
+          {photo}
+        </div>
+        <header className="shell masthead">
+          <Link className="wordmark" href="/" aria-label="Best Naira Rates, home">
+            <LogoMark size={30} tone="white" />
+            Best Naira Rates
+          </Link>
+          <fieldset className="dir">
+            <legend className="sr-only">Sending money</legend>
+            <label>
+              <input type="radio" name="dir" value="in" checked={dir === "in"} onChange={() => switchDir("in")} />
+              To Nigeria
             </label>
-          ))}
-        </fieldset>
-      </div>
+            <label>
+              <input type="radio" name="dir" value="out" checked={dir === "out"} onChange={() => switchDir("out")} />
+              From Nigeria
+            </label>
+          </fieldset>
+          <nav className="nav">
+            <a href="#how">How it works</a>
+          </nav>
+        </header>
 
-      <label className="fee-switch">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={noFeeOnly}
-          onChange={(e) => setNoFeeOnly(e.target.checked)}
-        />
-        <span className="track" aria-hidden="true" />
-        Only show providers with no fee
-      </label>
-
-      <section className="note" aria-live="polite" aria-busy={busy}>
-        <Guilloche />
-        {best ? (
-          mode === "send" ? (
-            <>
-              <p className="note-lead">
-                {dir === "in"
-                  ? `${fmtSend(amount)} sent from ${place} arrives as`
-                  : `${fmtSend(amount)} sent from Nigeria arrives in ${place} as`}
-              </p>
-              <span className="note-figure">{dir === "in" ? naira(Math.round(shown)) : fmtGet(shown)}</span>
-              <p className="note-meta">
-                <span>
-                  Best right now: <strong>{best.provider}</strong>
-                </span>
-                {runnerUp && (
-                  <span>
-                    {fmtGet(best.received - runnerUp.received)} more than {runnerUp.provider}
-                  </span>
-                )}
-                <span>{rateText(best.rate)}</span>
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="note-lead">
-                {dir === "in"
-                  ? `To get ${fmtGet(amount)} to Nigeria from ${place}, you pay`
-                  : `To get ${fmtGet(amount)} to ${place} from Nigeria, you pay`}
-              </p>
-              <span className="note-figure">{dir === "in" ? fmtSend(shown) : naira(Math.round(shown))}</span>
-              <p className="note-meta">
-                <span>
-                  Cheapest right now: <strong>{best.provider}</strong>
-                </span>
-                {runnerUp && (
-                  <span>
-                    {fmtSend(runnerUp.pay - best.pay)} less than {runnerUp.provider}
-                  </span>
-                )}
-                <span>{rateText(best.rate)}</span>
-              </p>
-            </>
-          )
-        ) : (
-          <>
-            <p className="note-lead">
-              {dir === "in" ? `Checking ${currency} to naira rates` : `Checking naira to ${currency} rates`}
+        <div className="shell hero-grid">
+          <div className="hero-copy">
+            <h1 className="headline">Who gives you the most naira today?</h1>
+            <p className="lede">
+              {dir === "in"
+                ? "Compare live pound, dollar and Canadian dollar to naira rates from Wise, Remitly and more. Ranked by what arrives after fees."
+                : "Compare live naira to pound, dollar and Canadian dollar rates from money transfer apps. Ranked by what arrives after fees."}
             </p>
-            <span className="note-figure">{mode === "send" ? `${getSymbol}…` : `${sendSymbol}…`}</span>
-          </>
-        )}
+          </div>
+
+          <div className="calc" aria-busy={busy}>
+            <div className="calc-rate" aria-live="polite">
+              {best ? (
+                <>
+                  <span>
+                    Best rate: {best.provider}, {feeLine}
+                  </span>
+                  <strong>{rateLine}</strong>
+                </>
+              ) : (
+                <span>{dir === "in" ? `Checking ${currency} to naira rates` : `Checking naira to ${currency} rates`}</span>
+              )}
+            </div>
+
+            <label className="calc-label" htmlFor="calc-send">
+              You send
+            </label>
+            <div className="field">
+              <span className="field-row">
+                <span className="field-sym" aria-hidden="true">{sendSymbol}</span>
+                <input
+                  id="calc-send"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-label={`You send, in ${sendName.toLowerCase()}`}
+                  placeholder={best ? "" : "…"}
+                  value={sendValue}
+                  onFocus={(e) => {
+                    switchMode("send");
+                    selectAll(e.currentTarget);
+                  }}
+                  onChange={(e) => onType(e.target.value)}
+                />
+              </span>
+              {dir === "in" ? currencyPicker : nairaTag}
+            </div>
+
+            <div className="swap-row">
+              <button
+                type="button"
+                className="swap"
+                onClick={() => switchDir(dir === "in" ? "out" : "in")}
+                aria-label={dir === "in" ? "Send from Nigeria instead" : "Send to Nigeria instead"}
+              >
+                <ArrowsDownUpIcon size={18} weight="bold" aria-hidden="true" />
+                <span className="swap-text" aria-hidden="true">
+                  {dir === "in" ? "Send from Nigeria instead" : "Send to Nigeria instead"}
+                </span>
+              </button>
+            </div>
+
+            <label className="calc-label" htmlFor="calc-get">
+              They get
+            </label>
+            <div className="field">
+              <span className="field-row">
+                <span className="field-sym" aria-hidden="true">{getSymbol}</span>
+                <input
+                  id="calc-get"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-label={`They get, in ${getName.toLowerCase()}, ${dir === "in" ? "in Nigeria" : `in ${place}`}`}
+                  placeholder={best ? "" : "…"}
+                  value={getValue}
+                  onFocus={(e) => {
+                    switchMode("receive");
+                    selectAll(e.currentTarget);
+                  }}
+                  onChange={(e) => onType(e.target.value)}
+                />
+              </span>
+              {dir === "in" ? nairaTag : currencyPicker}
+            </div>
+
+            <p className="edge">
+              {best && edge ? (
+                <>
+                  With <strong>{best.provider}</strong> {edge}.
+                </>
+              ) : (
+                "\u00a0"
+              )}
+            </p>
+
+            <a className="cta" href="#board">
+              Compare {allQuotes.length > 0 ? allQuotes.length : ""} apps
+            </a>
+          </div>
+        </div>
       </section>
 
-      <section className="board" aria-labelledby="board-title">
+      <main className="shell">
+      <section className="board" id="board" aria-labelledby="board-title">
         <div className="board-head">
           <h2 id="board-title">
             {mode === "send"
@@ -367,6 +434,16 @@ export function RateBoard() {
               : "Every provider, cheapest first"}
           </h2>
           <div>
+            <label className="fee-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={noFeeOnly}
+                onChange={(e) => setNoFeeOnly(e.target.checked)}
+              />
+              <span className="track" aria-hidden="true" />
+              Only apps with no fee
+            </label>
             <p className="live">
               <span className="live-dot" data-busy={busy} aria-hidden="true" />
               {busy || !data ? "Updating" : `Updated ${ago(data.fetchedAt, now)}`}
@@ -386,51 +463,116 @@ export function RateBoard() {
                 : "No provider returned a rate for this amount. Try a different amount."}
           </p>
         ) : (
-          <ol className="rows">
-            {quotes.map((q, i) => {
-              const stale = now - Date.parse(q.checkedAt) > DAY_MS;
-              // How the amount that arrives compares with swapping at the mid-market rate.
-              const atMid = data?.midMarket && q.pay > 0 ? (dir === "in" ? q.pay * data.midMarket : q.pay / data.midMarket) : 0;
-              const vsMid = atMid > 0 ? (q.received / atMid - 1) * 100 : null;
-              const vsMidText =
-                vsMid === null
-                  ? null
-                  : Math.abs(vsMid) < 0.05
-                    ? "At mid-market"
-                    : `${Math.abs(vsMid).toFixed(1)}% ${vsMid < 0 ? "below" : "above"} mid-market`;
-              return (
-                <li key={q.provider} className="row" data-best={i === 0}>
-                  <span className="rank" aria-label={`Rank ${i + 1}`}>
-                    {i + 1}
-                  </span>
-                  <span className="provider">
-                    {q.provider}
-                    <span className="fee-tag" data-charges={chargesFee(q)}>
-                      {feeLabel(q, meta.symbol)}
-                    </span>
-                    {q.note && <small>{q.note}</small>}
-                  </span>
-                  <span className="received">
-                    {mode === "send" ? fmtGet(q.received) : fmtSend(q.pay)}
-                    <small>
-                      {mode === "send" ? "They get" : "You pay"}
-                      {vsMidText && `, ${vsMidText}`}
-                    </small>
-                  </span>
-                  <span className="details">
-                    <span className="cell">
-                      <span className="k">Rate</span>
-                      {rateText(q.rate)}
-                    </span>
-                    <span className={`cell${stale ? " stale" : ""}`}>
-                      <span className="k">Checked</span>
-                      {ago(q.checkedAt, now)}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="ptable">
+            <div className="ptable-head" aria-hidden="true">
+              <span>Provider</span>
+              <span>Rate</span>
+              <span>Fee</span>
+              <span>{mode === "send" ? "They get" : "You pay"}</span>
+            </div>
+            <ol className="rows">
+              {shown.map((q, i) => {
+                const stale = now - Date.parse(q.checkedAt) > DAY_MS;
+                const info = providerInfo(q.provider);
+                const isBest = i === 0;
+                // How the amount that arrives compares with swapping at the mid-market rate.
+                const atMid = data?.midMarket && q.pay > 0 ? (dir === "in" ? q.pay * data.midMarket : q.pay / data.midMarket) : 0;
+                const vsMid = atMid > 0 ? (q.received / atMid - 1) * 100 : null;
+                const feeShort = q.fee === null ? "Not listed" : q.fee === 0 ? "No fee" : money(meta.symbol, q.fee);
+                return (
+                  <li key={q.provider} className="row" data-best={isBest}>
+                    <details>
+                      <summary>
+                        <span className="provider">
+                          <ProviderLogo name={q.provider} />
+                          <span className="provider-name">
+                            {q.provider}
+                            {isBest && <span className="best-tag">Best</span>}
+                            {stale && <small className="stale">Checked {ago(q.checkedAt, now)}</small>}
+                          </span>
+                        </span>
+                        <span className="col-rate">{rateText(q.rate)}</span>
+                        <span className="col-fee">
+                          <span className="fee-tag" data-charges={chargesFee(q)}>
+                            {feeShort}
+                          </span>
+                        </span>
+                        <span className="col-amount">
+                          <span className="sr-only">{mode === "send" ? "They get " : "You pay "}</span>
+                          {mode === "send" ? fmtGet(q.received) : fmtSend(q.pay)}
+                          {!isBest && gapToBest(q) > 0 && (
+                            <small className="gap">
+                              {fmtGap(gapToBest(q))} {mode === "send" ? "less" : "more"}
+                              <span className="gap-who"> than {best.provider}</span>
+                            </small>
+                          )}
+                          {!isBest && gapToBest(q) <= 0 && <small className="gap">Same as {best.provider}</small>}
+                        </span>
+                        <span className="chev" aria-hidden="true">
+                          <CaretDownIcon size={16} weight="bold" />
+                        </span>
+                      </summary>
+                      <div className="row-more">
+                        <p className="m-item m-rate">
+                          <span className="m-label">Rate</span>
+                          <span>{rateText(q.rate)}</span>
+                        </p>
+                        <p className="m-item m-checked">
+                          <span>Rate checked</span>
+                          <span> {ago(q.checkedAt, now)}</span>
+                        </p>
+                        {vsMid !== null && (
+                          <p className="m-item m-vsmid">
+                            <span className="m-label">Against mid-market</span>
+                            <span>
+                              {Math.abs(vsMid) < 0.05
+                                ? "Same"
+                                : `${Math.abs(vsMid).toFixed(1)}% ${vsMid < 0 ? "below" : "above"}`}
+                              <span className="m-desk"> mid-market</span>
+                            </span>
+                          </p>
+                        )}
+                        <p className="m-item m-fee">
+                          <span className="m-label">Fee</span>
+                          <span>{q.fee === null ? "Check in the app" : q.fee === 0 ? "Nothing extra" : "Counted in total"}</span>
+                        </p>
+                        {q.note && <p className="m-note">{q.note}</p>}
+                        {info && !isBest && (
+                          <a className="m-link" href={info.url} target="_blank" rel="noopener noreferrer">
+                            Visit {q.provider}
+                            <ArrowUpRightIcon size={14} weight="bold" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </details>
+                    {isBest && info && (
+                      <div className="best-strip">
+                        <span>
+                          {worst && gapToBest(worst) > 0
+                            ? mode === "send"
+                              ? `${fmtGap(gapToBest(worst))} more than ${worst.provider}, the lowest on this list`
+                              : `${fmtGap(gapToBest(worst))} less than ${worst.provider}, the dearest on this list`
+                            : mode === "send"
+                              ? `Most ${getName.toLowerCase()} for your money right now`
+                              : "Cheapest way to send this right now"}
+                        </span>
+                        <a className="go" href={info.url} target="_blank" rel="noopener noreferrer">
+                          Go to {q.provider}
+                          <ArrowUpRightIcon size={14} weight="bold" aria-hidden="true" />
+                        </a>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            {quotes.length > TOP_COUNT && (
+              <button type="button" className="show-all" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                {showAll ? `Show the top ${TOP_COUNT} only` : `Show all ${quotes.length} providers`}
+                <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         )}
 
         {hiddenCount > 0 && quotes.length > 0 && (
@@ -463,6 +605,7 @@ export function RateBoard() {
           </p>
         )}
       </section>
+      </main>
     </>
   );
 }

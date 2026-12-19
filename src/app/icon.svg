@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="3">
+        <path d="M25 6 L34 6 L46 58 L37 58 Z"/><path d="M15.6 23 L59.6 23 L58.8 27 L14.8 27 Z"/><path d="M13.6 35 L57.6 35 L56.8 39 L12.8 39 Z"/>
+      </g>
+    </mask>
+    <mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="3">
+        <path d="M15.6 23 L59.6 23 L58.8 27 L14.8 27 Z"/><path d="M13.6 35 L57.6 35 L56.8 39 L12.8 39 Z"/>
+      </g>
+    </mask>
+  </defs>
+  <g mask="url(#a)" fill="#007345"><path d="M12 58 L22 6 L31 6 L21 58 Z"/><path d="M40 58 L50 6 L59 6 L49 58 Z"/></g>
+  <path d="M25 6 L34 6 L46 58 L37 58 Z" fill="#3DA778" mask="url(#b)"/>
+  <path d="M15.6 23 L59.6 23 L58.8 27 L14.8 27 Z" fill="#007345"/>
+  <path d="M13.6 35 L57.6 35 L56.8 39 L12.8 39 Z" fill="#007345"/>
+</svg>
