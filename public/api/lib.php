@@ -163,6 +163,23 @@ function fetch_all(array $requests): array
     return $out;
 }
 
+const PRUNE_URL = 'https://api.prunepayments.net/api/v1/pr/app/currency/rates/log/latest';
+
+/**
+ * Prune's public rate list. Pairs are "FROM/TO"; for any pair with NGN, price is naira per unit of the other currency.
+ * Prune shows a charge of 0.00 on its calculator.
+ */
+function prune_rate(?string $body, string $pair): float
+{
+    $data = json_decode((string) $body, true);
+    foreach ((is_array($data) ? ($data['rate'] ?? []) : []) as $r) {
+        if (($r['pair'] ?? '') === $pair && (float) ($r['price'] ?? 0) > 0) {
+            return (float) $r['price'];
+        }
+    }
+    return 0.0;
+}
+
 /** Builds a quote from a rate and fee, deriving the other side of the transfer. */
 function make_quote(string $mode, int $amount, string $provider, float $rate, ?float $fee, string $checkedAt, string $source, ?string $note = null): array
 {
@@ -220,7 +237,8 @@ function collect_rates(string $from, string $mode, int $amount): array
                 'countryTo' => 'NG',
             ]),
         ],
-    ] + ($from === 'GBP' ? ['sendova' => ['url' => 'https://sendova.co.uk/api/v1/web/rates?fromCurrency=GBP&toCurrency=NGN&amount=1', 'shared' => true]] : [])
+    ] + ($from === 'GBP' ? ['prune' => ['url' => PRUNE_URL, 'shared' => true]] : [])
+      + ($from === 'GBP' ? ['sendova' => ['url' => 'https://sendova.co.uk/api/v1/web/rates?fromCurrency=GBP&toCurrency=NGN&amount=1', 'shared' => true]] : [])
       + ($from === 'USD' ? ['boss' => ['url' => 'https://api.idtm.io/money-transfer/public/fxsellrates/US/USD/NG/NGN', 'shared' => true]] : []) + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
 
     $now = gmdate('Y-m-d\TH:i:s\Z');
@@ -398,6 +416,16 @@ function collect_rates(string $from, string $mode, int $amount): array
         }
     }
 
+    // Prune (UK to Nigeria only in this direction).
+    if ($from === 'GBP') {
+        $pr = prune_rate($bodies['prune'] ?? null, 'GBP/NGN');
+        if ($pr > 0) {
+            $quotes[] = make_quote($mode, $amount, 'Prune', $pr, 0.0, $now, 'Prune');
+        } else {
+            $failed[] = 'Prune';
+        }
+    }
+
     // SendOva (UK only): the rate its home page shows; it advertises zero fees.
     if ($from === 'GBP') {
         $sv = json_decode((string) ($bodies['sendova'] ?? ''), true);
@@ -502,6 +530,7 @@ function collect_rates_out(string $to, string $mode, int $amount): array
         // Wise's comparison feed carries the mid-market rate for the same pair; used for the "vs mid-market" figures.
         'wise' => ['url' => "https://api.wise.com/v4/comparisons/?sourceCurrency=$to&targetCurrency=NGN&sendAmount=1000", 'shared' => true],
         'er' => ['url' => "https://open.er-api.com/v6/latest/$to", 'shared' => true],
+        'prune' => ['url' => PRUNE_URL, 'shared' => true],
     ];
     if ($eversendSlug) {
         $requests['eversend'] = ['url' => "https://eversend.co/send/$eversendSlug", 'shared' => true];
@@ -554,6 +583,16 @@ function collect_rates_out(string $to, string $mode, int $amount): array
             $quotes[] = make_quote_out($mode, $amount, 'Eversend', 1 / $evRate, $rule, $now, 'Eversend');
         } else {
             $failed[] = 'Eversend';
+        }
+    }
+
+    // Prune: NGN/GBP and NGN/USD, priced as naira per unit; no Canada.
+    if ($to !== 'CAD') {
+        $pr = prune_rate($bodies['prune'] ?? null, "NGN/$to");
+        if ($pr > 0) {
+            $quotes[] = make_quote_out($mode, $amount, 'Prune', $pr, ['pct' => 0.0, 'fixed' => 0.0, 'min' => 0.0], $now, 'Prune');
+        } else {
+            $failed[] = 'Prune';
         }
     }
 
