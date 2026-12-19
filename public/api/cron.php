@@ -21,6 +21,7 @@ require __DIR__ . '/snapshot.php';
 
 const SLOT_SECONDS = 900;      // readings are stamped to the 15-minute slot they belong to
 const REFERENCE_AMOUNT = 500;  // the amount the page opens with
+const REFERENCE_AMOUNT_OUT = 500000;  // naira, what the naira-to pages open with
 
 $ts = intdiv(time(), SLOT_SECONDS) * SLOT_SECONDS;
 $db = history_db();
@@ -41,8 +42,23 @@ foreach (array_keys(CURRENCIES) as $from) {
     echo gmdate('c') . " $from: saved $n readings\n";
 }
 
-// Today's best rates, written into the homepage's HTML for search engines.
-foreach (write_snapshot($inResults, REFERENCE_AMOUNT) as $line) {
+// The same out of Nigeria, for the naira-to pages' lists (not saved to the rate history).
+$outResults = [];
+foreach (array_keys(CURRENCIES) as $to) {
+    $result = collect_rates_out($to, 'send', REFERENCE_AMOUNT_OUT);
+    if (!$result['quotes']) {
+        fwrite(STDERR, gmdate('c') . " $to out: no quotes\n");
+        continue;
+    }
+    cache_put(
+        result_cache_key($to, 'send', REFERENCE_AMOUNT_OUT, 'out'),
+        (string) json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+    );
+    $outResults[$to] = $result;
+}
+
+// Today's best rates, written into the homepage's and route pages' HTML for search engines.
+foreach (write_snapshot($inResults, REFERENCE_AMOUNT, null, $outResults, REFERENCE_AMOUNT_OUT) as $line) {
     echo gmdate('c') . " $line\n";
 }
 

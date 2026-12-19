@@ -100,14 +100,27 @@ function ProviderLogo({ name }: { name: string }) {
 }
 
 /**
- * heading and intro replace the hero's h1 and the "to Nigeria" intro on route pages such as
- * /pounds-to-naira/. The homepage passes neither.
+ * Route pages such as /pounds-to-naira/ pass their own heading and intro, and the route the
+ * board opens on (startCurrency, startDir). The intro shows while that route's direction is
+ * picked. The homepage passes none of them.
  */
-export function RateBoard({ photo, heading, intro }: { photo: ReactNode; heading?: string; intro?: string }) {
-  const [dir, setDir] = useState<Direction>(DEFAULT_DIR);
-  const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
+export function RateBoard({
+  photo,
+  heading,
+  intro,
+  startCurrency = DEFAULT_CURRENCY,
+  startDir = DEFAULT_DIR,
+}: {
+  photo: ReactNode;
+  heading?: string;
+  intro?: string;
+  startCurrency?: Currency;
+  startDir?: Direction;
+}) {
+  const [dir, setDir] = useState<Direction>(startDir);
+  const [currency, setCurrency] = useState<Currency>(startCurrency);
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
-  const [amountText, setAmountText] = useState(String(DEFAULT_AMOUNT));
+  const [amountText, setAmountText] = useState(String(startDir === "in" ? DEFAULT_AMOUNT : clampAmount(NaN, "send", "out")));
   const [data, setData] = useState<RatesResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -333,10 +346,11 @@ export function RateBoard({ photo, heading, intro }: { photo: ReactNode; heading
           <div className="hero-copy">
             <h1 className="headline">{heading ?? "Who gives you the most naira today?"}</h1>
             <p className="lede">
-              {dir === "in"
-                ? (intro ??
-                  "Compare live pound, dollar and Canadian dollar to naira rates from Wise, Remitly and more. Ranked by what arrives after fees.")
-                : "Compare live naira to pound, dollar and Canadian dollar rates from money transfer apps. Ranked by what arrives after fees."}
+              {intro && dir === startDir
+                ? intro
+                : dir === "in"
+                  ? "Compare live pound, dollar and Canadian dollar to naira rates from Wise, Remitly and more. Ranked by what arrives after fees."
+                  : "Compare live naira to pound, dollar and Canadian dollar rates from money transfer apps. Ranked by what arrives after fees."}
             </p>
           </div>
 

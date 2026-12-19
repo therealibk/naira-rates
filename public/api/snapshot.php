@@ -93,8 +93,10 @@ const SNAPSHOT_PROVIDERS = [
 ];
 
 /**
- * One route's page (e.g. /pounds-to-naira/): a summary of today's figures beside a card with
- * the top apps ranked by what arrives, one row each with its logo.
+ * One route's page (e.g. /pounds-to-naira/ or /naira-to-pounds/): a summary of today's figures
+ * beside a card with the top apps ranked by what arrives, one row each with its logo.
+ * $result is a collect_rates() answer (to Nigeria) or a collect_rates_out() answer (from Nigeria);
+ * going out, $amount is naira sent and fees and amounts received are in the foreign currency.
  */
 function route_snapshot_html(array $result, string $cur, int $amount, int $now, int $limit = 5): string
 {
@@ -102,10 +104,15 @@ function route_snapshot_html(array $result, string $cur, int $amount, int $now, 
     if (!$all) {
         return '';
     }
+    $out = ($result['direction'] ?? 'in') === 'out';
     $e = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $naira = fn(float $v, int $dp = 0): string => '₦' . number_format($v, $dp);
     $sym = SNAPSHOT_ROUTES[$cur][1];
-    $sent = $sym . number_format($amount);
+    $foreign = fn(float $v, int $dp = 2): string => $sym . number_format($v, $dp);
+    // What is sent, what arrives, and what the most of it is called.
+    $sent = $out ? $naira($amount) : $sym . number_format($amount);
+    $gets = $out ? $foreign : fn(float $v): string => $naira($v);
+    $most = $out ? ['GBP' => 'pounds', 'USD' => 'dollars', 'CAD' => 'Canadian dollars'][$cur] : 'naira';
     $fee = fn(array $q): string => $q['fee'] === null ? 'Fee not listed'
         : ((float) $q['fee'] === 0.0 ? 'No fee' : $sym . number_format((float) $q['fee'], 2) . ' fee');
 
@@ -114,10 +121,10 @@ function route_snapshot_html(array $result, string $cur, int $amount, int $now, 
     $low = $all[count($all) - 1];
     $gap = (float) $best['received'] - (float) $low['received'];
     $free = count(array_filter($all, fn($q) => $q['fee'] !== null && (float) $q['fee'] === 0.0));
-    $facts = '<li><strong>Most naira:</strong> ' . $e($best['provider']) . ' gives ' . $naira($best['received'])
+    $facts = '<li><strong>Most ' . $most . ':</strong> ' . $e($best['provider']) . ' gives ' . $gets((float) $best['received'])
         . ' for ' . $sent . ', ' . lcfirst($fee($best)) . '.</li>';
-    if (count($all) > 1 && $gap >= 1) {
-        $facts .= '<li><strong>Difference:</strong> up to ' . $naira($gap) . ' more than the app that pays least, out of '
+    if (count($all) > 1 && $gap >= ($out ? 0.01 : 1)) {
+        $facts .= '<li><strong>Difference:</strong> up to ' . $gets($gap) . ' more than the app that pays least, out of '
             . count($all) . ' apps checked.</li>';
     }
     $facts .= '<li><strong>No fee:</strong> ' . $free . ' of ' . count($all) . ' apps charge no fee for ' . $sent . '.</li>';
@@ -134,24 +141,32 @@ function route_snapshot_html(array $result, string $cur, int $amount, int $now, 
             : '<span data-k="initials" aria-hidden="true">' . $e(mb_substr($q['provider'], 0, 2)) . '</span>';
         $body = $mark
             . '<span data-k="who"><span data-k="name">' . $e($q['provider']) . ($i === 0 ? ' <span data-k="best">Best</span>' : '') . '</span>'
-            . '<span data-k="sub"><span>' . $fee($q) . ',</span> <span>' . $naira($q['rate'], 2) . ' per ' . $sym . '1</span></span></span>'
-            . '<span data-k="gets">' . $naira($q['received']) . '</span>';
+            . '<span data-k="sub"><span>' . $fee($q) . ',</span> <span>' . $naira((float) $q['rate'], 2) . ' per ' . $sym . '1</span></span></span>'
+            . '<span data-k="gets">' . $gets((float) $q['received']) . '</span>';
         $rows .= '<li' . ($i === 0 ? ' data-best' : '') . '>'
             . ($url !== '' ? '<a href="' . $e($url) . '" target="_blank" rel="noopener noreferrer">' . $body . '</a>' : '<div>' . $body . '</div>')
             . '</li>';
     }
 
     // Monarch-style: the facts as text on one side, the top apps in one list card on the other.
+    $count = min($limit, count($all));
     return SNAPSHOT_START
         . '<div data-k="summary"><ul>' . $facts . '</ul>'
         . '<p>Checked ' . $uk->format('j F Y') . ' at ' . $uk->format('H:i') . ' UK time. Check the final amount in the app before you send.</p></div>'
-        . '<div data-k="card"><p data-k="head"><strong>Top ' . min($limit, count($all)) . ' apps</strong><span>' . $sent . ' gets</span></p>'
+        . '<div data-k="card"><p data-k="head"><strong>Top ' . $count . ' app' . ($count === 1 ? '' : 's') . '</strong><span>' . $sent . ' gets</span></p>'
         . '<ol data-k="rows">' . $rows . '</ol></div>'
         . SNAPSHOT_END;
 }
 
-/** Route pages that get a table, by currency (to Nigeria). */
-const SNAPSHOT_PAGES = ['GBP' => 'pounds-to-naira'];
+/** Route pages that get the list, by folder: [direction, currency]. Keep in step with src/lib/routes.ts. */
+const SNAPSHOT_PAGES = [
+    'pounds-to-naira' => ['in', 'GBP'],
+    'dollars-to-naira' => ['in', 'USD'],
+    'canadian-dollars-to-naira' => ['in', 'CAD'],
+    'naira-to-pounds' => ['out', 'GBP'],
+    'naira-to-dollars' => ['out', 'USD'],
+    'naira-to-canadian-dollars' => ['out', 'CAD'],
+];
 
 /**
  * Swaps the first marker pair in $file for $fresh. Only the first pair is touched: that is the
@@ -182,15 +197,20 @@ function snapshot_put(string $file, string $fresh, string $label): ?string
     return "snapshot $label: updated";
 }
 
-/** Updates the homepage table, then each route page's table. Returns log lines. */
-function write_snapshot(array $results, int $amount, ?string $root = null): array
+/**
+ * Updates the homepage table, then each route page's list. $results are the to-Nigeria answers
+ * for $amount; $outResults the from-Nigeria answers for $outAmount naira. Returns log lines.
+ */
+function write_snapshot(array $results, int $amount, ?string $root = null, array $outResults = [], int $outAmount = 0): array
 {
     $root ??= dirname(__DIR__);
     $now = time();
     $lines = [snapshot_put("$root/index.html", snapshot_html($results, $amount, $now), 'home')];
-    foreach (SNAPSHOT_PAGES as $cur => $dir) {
-        if (isset($results[$cur])) {
-            $lines[] = snapshot_put("$root/$dir/index.html", route_snapshot_html($results[$cur], $cur, $amount, $now), $dir);
+    foreach (SNAPSHOT_PAGES as $folder => [$dir, $cur]) {
+        $result = $dir === 'in' ? ($results[$cur] ?? null) : ($outResults[$cur] ?? null);
+        if ($result !== null) {
+            $sent = $dir === 'in' ? $amount : $outAmount;
+            $lines[] = snapshot_put("$root/$folder/index.html", route_snapshot_html($result, $cur, $sent, $now), $folder);
         }
     }
     return array_values(array_filter($lines));
