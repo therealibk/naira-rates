@@ -41,8 +41,9 @@ $SSH $HOST "mkdir -p ~/backups/naira-rates-$STAMP && cp -rp $REMOTE/. ~/backups/
 # Hostinger's placeholder index.php would win over index.html; move it aside.
 $SSH $HOST "if [ -e $REMOTE/index.php ] && grep -qi hostinger $REMOTE/index.php; then mv $REMOTE/index.php ~/backups/naira-rates-$STAMP/hostinger-placeholder-index.php; fi"
 
-# Assets and API first, the page last, so visitors never load a page whose files are missing.
-rsync -az --exclude 'index.html' --exclude 'api/cache/*.json' --exclude 'api/data/*.sqlite*' --exclude 'api/data/mail.ini' --exclude 'api/data/outbox' -e "$SSH" out/ "$HOST:$REMOTE/"
+# Assets, API and inner pages first, the homepage last, so visitors never load a page whose files
+# are missing. The leading slash keeps the exclude to the top index.html only.
+rsync -az --exclude '/index.html' --exclude 'api/cache/*.json' --exclude 'api/data/*.sqlite*' --exclude 'api/data/mail.ini' --exclude 'api/data/outbox' -e "$SSH" out/ "$HOST:$REMOTE/"
 rsync -az -e "$SSH" out/index.html "$HOST:$REMOTE/index.html.new"
 $SSH $HOST "chmod 644 $REMOTE/index.html.new && mv $REMOTE/index.html.new $REMOTE/index.html && mkdir -p $REMOTE/api/cache $REMOTE/api/data && chmod 755 $REMOTE/api/cache $REMOTE/api/data && rm -f $REMOTE/api/manual-rates.json"
 
