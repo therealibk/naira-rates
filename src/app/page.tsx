@@ -42,7 +42,8 @@ export default function Home() {
             <p>
               &ldquo;You pay&rdquo; is the total you send, fee included. &ldquo;They get&rdquo; is what
               lands after the fee, at the standard rate. Pesa, Taptap Send and NALA don&apos;t publish a
-              fee, so they show &ldquo;No fee listed&rdquo; and count as fee-free. Going from Nigeria,
+              fee, so they show &ldquo;No fee listed&rdquo; and count as fee-free. Remitly and WorldRemit block automated checks, so their rates come from
+              NALA&apos;s public feed and are marked &ldquo;via NALA&rdquo;, without their fee. Going from Nigeria,
               Eversend takes its fee from the pounds or dollars that arrive. New-customer offers are
               noted under the provider but not used for the ranking.
             </p>

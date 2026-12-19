@@ -42,6 +42,7 @@ const WATCHED = [
     ['name' => 'VeloRemit', 'url' => 'https://www.veloremit.com'],
     ['name' => 'LemFi', 'url' => 'https://lemfi.com'],
     ['name' => 'Remitly', 'url' => 'https://www.remitly.com'],
+    ['name' => 'WorldRemit', 'url' => 'https://www.worldremit.com'],
     ['name' => 'Monzo', 'url' => 'https://monzo.com'],
     ['name' => 'Revolut', 'url' => 'https://www.revolut.com'],
 ];
@@ -303,10 +304,27 @@ function collect_rates(string $from, string $mode, int $amount): array
     $nala = json_decode((string) $bodies['nala'], true);
     $nalaRate = 0.0;
     $nalaAt = $now;
+    // Remitly and WorldRemit block automated requests, but NALA's feed carries the rates it collects
+    // for them. Used with a label, and only while NALA's reading is under two days old.
+    $viaNala = ['Remitly' => null, 'WorldRemit' => null];
     foreach ((is_array($nala) ? ($nala['data'] ?? []) : []) as $r) {
-        if (($r['provider_name'] ?? '') === 'NALA' && ($r['source_currency'] ?? '') === $from && ($r['destination_currency'] ?? '') === 'NGN') {
+        if (($r['source_currency'] ?? '') !== $from || ($r['destination_currency'] ?? '') !== 'NGN') {
+            continue;
+        }
+        $name = (string) ($r['provider_name'] ?? '');
+        if ($name === 'NALA') {
             $nalaRate = (float) $r['rate'];
             $nalaAt = (string) ($r['created_at'] ?? $now);
+        } elseif (array_key_exists($name, $viaNala)) {
+            $at = strtotime((string) ($r['created_at'] ?? ''));
+            if ($at && time() - $at < 2 * 86400 && (float) $r['rate'] > 0) {
+                $viaNala[$name] = ['rate' => (float) $r['rate'], 'at' => gmdate('Y-m-d\TH:i:s\Z', $at)];
+            }
+        }
+    }
+    foreach ($viaNala as $name => $v) {
+        if ($v) {
+            $quotes[] = make_quote($mode, $amount, $name, $v['rate'], null, $v['at'], 'NALA', 'Rate via NALA; fee not included');
         }
     }
     if ($nalaRate > 0) {
