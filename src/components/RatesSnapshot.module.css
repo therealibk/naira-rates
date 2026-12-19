@@ -144,6 +144,7 @@
 
 .root [data-k="for"] {
   margin: 0.25rem 0 0;
+  font-weight: 500;
 }
 
 .root [data-k="for"] strong {
@@ -161,7 +162,6 @@
 
 .root [data-k="fee"][data-free] {
   background: #e6f5ee;
-  color: var(--note-deep);
 }
 
 .root [data-k="cards"] dl {
@@ -180,7 +180,7 @@
 }
 
 .root [data-k="cards"] dt {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .root [data-k="cards"] dd {
@@ -192,6 +192,7 @@
 .root [data-k="note"] {
   margin-top: 1rem;
   font-size: 0.9375rem;
+  font-weight: 500;
 }
 
 /* Tablets and phones: the cards stack, so each keeps room for its numbers. */

@@ -47,6 +47,10 @@ rsync -az --exclude '/index.html' --exclude 'api/cache/*.json' --exclude 'api/da
 rsync -az -e "$SSH" out/index.html "$HOST:$REMOTE/index.html.new"
 $SSH $HOST "chmod 644 $REMOTE/index.html.new && mv $REMOTE/index.html.new $REMOTE/index.html && mkdir -p $REMOTE/api/cache $REMOTE/api/data && chmod 755 $REMOTE/api/cache $REMOTE/api/data && rm -f $REMOTE/api/manual-rates.json"
 
+# A fresh upload replaces the homepage and route pages with their placeholder rate tables.
+# Run the scheduled job once now so they are filled straight away, not up to 15 minutes later.
+$SSH $HOST "cd $REMOTE/api && php cron.php" | grep -i snapshot || echo "Note: the rates job did not report a snapshot; it will fill at the next scheduled run."
+
 echo "Deployed to https://$DOMAIN"
 echo "Previous contents saved in ~/backups/naira-rates-$STAMP on the server."
 curl -s -m 30 "https://$DOMAIN/api/rates.php?from=GBP&mode=send&amount=500" | head -c 200; echo
