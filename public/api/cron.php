@@ -17,6 +17,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/mailer.php';
+require __DIR__ . '/snapshot.php';
 
 const SLOT_SECONDS = 900;      // readings are stamped to the 15-minute slot they belong to
 const REFERENCE_AMOUNT = 500;  // the amount the page opens with
@@ -38,6 +39,12 @@ foreach (array_keys(CURRENCIES) as $from) {
     $inResults[$from] = $result;
     $n = record_history($db, $ts, $result);
     echo gmdate('c') . " $from: saved $n readings\n";
+}
+
+// Today's best rates, written into the homepage's HTML for search engines.
+$line = write_snapshot($inResults, REFERENCE_AMOUNT);
+if ($line !== null) {
+    echo gmdate('c') . " $line\n";
 }
 
 prune_history($db);
