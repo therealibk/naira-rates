@@ -180,6 +180,66 @@ function prune_rate(?string $body, string $pair): float
     return 0.0;
 }
 
+const CELA_URL = 'https://app.celaremit.com/transactions/public/rates/';
+const YOLAT_URL = 'https://api.yolat.com/api/Rate';
+const CADREMIT_URL = 'https://rates.icekidex.workers.dev/';
+const PAYSTRO_URL = 'https://www.paystro.com/api/paystro/currency/convert';
+
+/** Cela Remit's public rate list: [{source_currency, destination_currency, rate}], rate in destination per source. */
+function cela_rate(?string $body, string $src, string $dst): float
+{
+    $data = json_decode((string) $body, true);
+    foreach ((is_array($data) ? $data : []) as $r) {
+        if (($r['source_currency'] ?? '') === $src && ($r['destination_currency'] ?? '') === $dst) {
+            return (float) ($r['rate'] ?? 0);
+        }
+    }
+    return 0.0;
+}
+
+/** Yolat's public rate list. Returns naira per unit of the foreign currency for live bank-transfer rates. */
+function yolat_rate(?string $body, string $send, string $receive): float
+{
+    $data = json_decode((string) $body, true);
+    foreach ((is_array($data) ? ($data['data'] ?? []) : []) as $r) {
+        if (($r['sendCode'] ?? '') === $send && ($r['receiveCode'] ?? '') === $receive
+            && ($r['rateStatus'] ?? '') === 'IsLive' && ($r['paymentMethod'] ?? '') === 'IsBankTransfer'
+            && (float) ($r['fees'] ?? 1) == 0.0 && (float) ($r['amount'] ?? 0) > 0) {
+            $a = (float) $r['amount'];
+            return $send === 'NGN' ? 1 / $a : $a;
+        }
+    }
+    return 0.0;
+}
+
+/** CadRemit's rate board: rates[X][NGN].buy is the naira paid per unit of X sent. */
+function cadremit_rate(?string $body, string $from): float
+{
+    $data = json_decode((string) $body, true);
+    $r = $data['data']['rates'][$from]['NGN'] ?? null;
+    return is_array($r) ? (float) ($r['buy'] ?? 0) : 0.0;
+}
+
+/** Paystro's converter answer: {data: {rate, fees}}. Returns the rate when the fee is zero. */
+function paystro_rate(?string $body): float
+{
+    $data = json_decode((string) $body, true);
+    $d = is_array($data) ? ($data['data'] ?? null) : null;
+    if (!is_array($d) || (float) ($d['fees'] ?? 1) != 0.0) {
+        return 0.0;
+    }
+    return (float) ($d['rate'] ?? 0);
+}
+
+function paystro_request(string $from, string $to, int $amount): array
+{
+    return [
+        'url' => PAYSTRO_URL,
+        'headers' => ['Content-Type: application/json'],
+        'post' => (string) json_encode(['from' => $from, 'to' => $to, 'amount' => $amount]),
+    ];
+}
+
 /** Builds a quote from a rate and fee, deriving the other side of the transfer. */
 function make_quote(string $mode, int $amount, string $provider, float $rate, ?float $fee, string $checkedAt, string $source, ?string $note = null): array
 {
@@ -239,6 +299,10 @@ function collect_rates(string $from, string $mode, int $amount): array
         ],
     ] + ($from === 'GBP' ? ['prune' => ['url' => PRUNE_URL, 'shared' => true]] : [])
       + ($from === 'GBP' ? ['sendova' => ['url' => 'https://sendova.co.uk/api/v1/web/rates?fromCurrency=GBP&toCurrency=NGN&amount=1', 'shared' => true]] : [])
+      + ($from === 'GBP' ? ['cela' => ['url' => CELA_URL, 'shared' => true]] : [])
+      + ($from !== 'USD' ? ['paystro' => paystro_request($from, 'NGN', 100)] : [])
+      + ['yolat' => ['url' => YOLAT_URL, 'shared' => true]]
+      + ($from !== 'GBP' ? ['cadremit' => ['url' => CADREMIT_URL, 'shared' => true]] : [])
       + ($from === 'USD' ? ['boss' => ['url' => 'https://api.idtm.io/money-transfer/public/fxsellrates/US/USD/NG/NGN', 'shared' => true]] : []) + ($oapayHost ? ['oapay' => ['url' => "https://$oapayHost/api/v1.0/transactions/get_exchange_rates/", 'shared' => true]] : []));
 
     $now = gmdate('Y-m-d\TH:i:s\Z');
@@ -437,6 +501,25 @@ function collect_rates(string $from, string $mode, int $amount): array
         }
     }
 
+    // Cela Remit (UK only), Paystro (UK and Canada), Yolat (all three), CadRemit (Canada and US):
+    // public rate feeds, each with no transfer fee.
+    $zeroFee = [
+        'Cela Remit' => $from === 'GBP' ? cela_rate($bodies['cela'] ?? null, 'GBP', 'NGN') : null,
+        'Paystro' => $from !== 'USD' ? paystro_rate($bodies['paystro'] ?? null) : null,
+        'Yolat' => yolat_rate($bodies['yolat'] ?? null, $from, 'NGN'),
+        'CadRemit' => $from !== 'GBP' ? cadremit_rate($bodies['cadremit'] ?? null, $from) : null,
+    ];
+    foreach ($zeroFee as $name => $r) {
+        if ($r === null) {
+            continue;
+        }
+        if ($r > 0) {
+            $quotes[] = make_quote($mode, $amount, $name, $r, 0.0, $now, $name);
+        } else {
+            $failed[] = $name;
+        }
+    }
+
     // Mid-market fallback when the Wise feed is down.
     if ($midMarket === null) {
         $er = fetch_all(['er' => ['url' => "https://open.er-api.com/v6/latest/$from", 'shared' => true]]);
@@ -532,6 +615,11 @@ function collect_rates_out(string $to, string $mode, int $amount): array
         'er' => ['url' => "https://open.er-api.com/v6/latest/$to", 'shared' => true],
         'prune' => ['url' => PRUNE_URL, 'shared' => true],
     ];
+    $requests['yolat'] = ['url' => YOLAT_URL, 'shared' => true];
+    if ($to === 'GBP') {
+        $requests['cela'] = ['url' => CELA_URL, 'shared' => true];
+        $requests['paystro'] = paystro_request('NGN', 'GBP', 100000);
+    }
     if ($eversendSlug) {
         $requests['eversend'] = ['url' => "https://eversend.co/send/$eversendSlug", 'shared' => true];
     }
@@ -593,6 +681,23 @@ function collect_rates_out(string $to, string $mode, int $amount): array
             $quotes[] = make_quote_out($mode, $amount, 'Prune', $pr, ['pct' => 0.0, 'fixed' => 0.0, 'min' => 0.0], $now, 'Prune');
         } else {
             $failed[] = 'Prune';
+        }
+    }
+
+    // Cela Remit and Paystro (UK only) and Yolat (all three): X per naira, inverted; no transfer fee.
+    $noFee = ['pct' => 0.0, 'fixed' => 0.0, 'min' => 0.0];
+    $outFeeds = ['Yolat' => yolat_rate($bodies['yolat'] ?? null, 'NGN', $to)];
+    if ($to === 'GBP') {
+        $c = cela_rate($bodies['cela'] ?? null, 'NGN', 'GBP');
+        $p = paystro_rate($bodies['paystro'] ?? null);
+        $outFeeds['Cela Remit'] = $c > 0 ? 1 / $c : 0.0;
+        $outFeeds['Paystro'] = $p > 0 ? 1 / $p : 0.0;
+    }
+    foreach ($outFeeds as $name => $r) {
+        if ($r > 0) {
+            $quotes[] = make_quote_out($mode, $amount, $name, $r, $noFee, $now, $name);
+        } else {
+            $failed[] = $name;
         }
     }
 
