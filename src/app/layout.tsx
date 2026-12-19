@@ -22,6 +22,11 @@ export const metadata: Metadata = {
     title: "Who gives you the most naira today? | Best Naira Rates",
     description:
       "Compare today's pound, dollar and Canadian dollar to naira transfer rates, ranked by how much arrives in Nigeria after fees.",
+    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Best Naira Rates: who gives you the most naira today?" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/og.jpg"],
   },
   title: "Compare Pound, Dollar and CAD to Naira Rates Today | Best Naira Rates",
   description:
