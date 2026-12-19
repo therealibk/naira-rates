@@ -6,6 +6,8 @@
 
 declare(strict_types=1);
 
+header_remove('X-Powered-By');
+
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
     http_response_code(404);
     exit;

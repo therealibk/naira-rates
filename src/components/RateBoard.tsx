@@ -300,7 +300,7 @@ export function RateBoard({ photo }: { photo: ReactNode }) {
 
   return (
     <>
-      <section className="hero" id="top">
+      <section className="hero" id="top" aria-label="Rate calculator">
         <div className="hero-bg" aria-hidden="true">
           {photo}
         </div>

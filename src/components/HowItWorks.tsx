@@ -9,6 +9,9 @@ import type { Quote, RatesResult } from "@/lib/currencies";
 // Same base as the rate board: relative on the live site, NEXT_PUBLIC_API_BASE for local dev.
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
+// Cards are about 400px wide on desktop and up to 29rem when stacked.
+const PHOTO_SIZES = "(max-width: 960px) min(calc(100vw - 3.5rem), 29rem), 400px";
+
 const naira = (n: number) => "₦" + Math.round(n).toLocaleString("en-GB");
 
 function Logo({ name }: { name: string }) {
@@ -43,7 +46,7 @@ export function HowItWorks() {
         <li className="how-step">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="how-photo" src="/images/how-1-laptop.jpg" alt="" width={900} height={598} loading="lazy" style={{ objectPosition: "60% 40%" }} />
+            <img className="how-photo" src="/images/how-1-laptop-900.webp" srcSet="/images/how-1-laptop-600.webp 600w, /images/how-1-laptop-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={598} loading="lazy" style={{ objectPosition: "60% 40%" }} />
             <div className="how-float how-float-pill" aria-hidden="true">
               <span className="hw-flags">
                 <GB />
@@ -59,7 +62,7 @@ export function HowItWorks() {
         <li className="how-step">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="how-photo" src="/images/how-2-lagos.jpg" alt="" width={900} height={675} loading="lazy" />
+            <img className="how-photo" src="/images/how-2-lagos-900.webp" srcSet="/images/how-2-lagos-600.webp 600w, /images/how-2-lagos-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={675} loading="lazy" />
             {first && (
               <div className="how-float how-float-rows" aria-hidden="true">
                 {[first, second].filter(Boolean).map((q, i) => (
@@ -84,7 +87,7 @@ export function HowItWorks() {
         <li className="how-step">
           <div className="how-visual">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="how-photo" src="/images/how-3-phone.jpg" alt="" width={900} height={600} loading="lazy" style={{ objectPosition: "70% 30%" }} />
+            <img className="how-photo" src="/images/how-3-phone-900.webp" srcSet="/images/how-3-phone-600.webp 600w, /images/how-3-phone-900.webp 900w" sizes={PHOTO_SIZES} alt="" width={900} height={600} loading="lazy" style={{ objectPosition: "70% 30%" }} />
             {first && (
               <div className="how-float how-float-send" aria-hidden="true">
                 <div className="hw-send-top">

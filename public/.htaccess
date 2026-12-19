@@ -11,8 +11,23 @@ Options -Indexes
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  # Everything the page loads is from this domain. Next.js puts its page data in inline
+  # scripts, so scripts need 'unsafe-inline'; flags and logos are inline SVG or local files.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+  <FilesMatch "\.(html|php)$">
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+  </FilesMatch>
   <FilesMatch "\.(js|css|woff2)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # Photos and logos get a new file name when they change, so they can be kept a long time.
+  <FilesMatch "\.(webp|png|svg|ico|jpg)$">
+    Header set Cache-Control "public, max-age=15552000"
   </FilesMatch>
   <FilesMatch "\.html$">
     Header set Cache-Control "public, max-age=300"

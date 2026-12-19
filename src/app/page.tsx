@@ -12,8 +12,8 @@ export default function Home() {
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             className="hero-photo"
-            src="/images/man-tie-phone-1200.jpg"
-            srcSet="/images/man-tie-phone-1200.jpg 1200w, /images/man-tie-phone-2400.jpg 2400w"
+            src="/images/man-tie-phone-1200.webp"
+            srcSet="/images/man-tie-phone-1200.webp 1200w, /images/man-tie-phone-1600.webp 1600w, /images/man-tie-phone-2400.webp 2400w"
             sizes="100vw"
             width={2400}
             height={1600}

@@ -153,8 +153,8 @@ export function DailyEmail() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="daily-photo"
-            src="/images/woman-coffee-phone-900.jpg"
-            srcSet="/images/woman-coffee-phone-900.jpg 900w, /images/woman-coffee-phone-1200.jpg 1200w"
+            src="/images/woman-coffee-phone-900.webp"
+            srcSet="/images/woman-coffee-phone-600.webp 600w, /images/woman-coffee-phone-900.webp 900w, /images/woman-coffee-phone-1200.webp 1200w"
             sizes="(max-width: 860px) 100vw, 600px"
             width={1200}
             height={1800}
