@@ -1,10 +1,11 @@
 <?php
 /**
- * Naira Rates API: live GBP/USD/CAD to NGN quotes from money transfer providers.
+ * Naira Rates API: live quotes from money transfer providers, to Nigeria and from Nigeria.
  *
- * GET rates.php?from=GBP&mode=send&amount=500
- *   mode=send    amount is what you send; ranked by naira received (most first)
- *   mode=receive amount is the naira the recipient should get; ranked by what you pay (least first)
+ * GET rates.php?from=GBP&mode=send&amount=500           (dir=in, the default: GBP/USD/CAD to NGN)
+ * GET rates.php?dir=out&from=GBP&mode=send&amount=500000 (NGN to GBP/USD/CAD; "from" names the foreign currency)
+ *   mode=send    amount is what you send; ranked by what arrives (most first)
+ *   mode=receive amount is what should arrive; ranked by what you pay (least first)
  *
  * Answers are cached on disk for CACHE_TTL seconds so providers are not hit on every visit.
  */
@@ -17,20 +18,24 @@ $from = strtoupper((string) ($_GET['from'] ?? ''));
 if (!isset(CURRENCIES[$from])) {
     fail(400, 'Use from=GBP, from=USD or from=CAD.');
 }
+$dir = (string) ($_GET['dir'] ?? 'in');
+if ($dir !== 'in' && $dir !== 'out') {
+    fail(400, 'Use dir=in or dir=out.');
+}
 $mode = (string) ($_GET['mode'] ?? 'send');
 if (!isset(LIMITS[$mode])) {
     fail(400, 'Use mode=send or mode=receive.');
 }
 $raw = (float) ($_GET['amount'] ?? 0);
-$lim = LIMITS[$mode];
+$lim = ($dir === 'in' ? LIMITS : LIMITS_OUT)[$mode];
 $amount = $raw > 0 ? (int) min($lim['max'], max($lim['min'], round($raw))) : $lim['fallback'];
 
-$key = result_cache_key($from, $mode, $amount);
+$key = result_cache_key($from, $mode, $amount, $dir);
 if (($hit = cache_get($key, CACHE_TTL)) !== null) {
     json_out($hit);
 }
 
-$result = collect_rates($from, $mode, $amount);
+$result = $dir === 'in' ? collect_rates($from, $mode, $amount) : collect_rates_out($from, $mode, $amount);
 $body = (string) json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
 // Only cache a useful answer, so one bad upstream minute isn't pinned for two.

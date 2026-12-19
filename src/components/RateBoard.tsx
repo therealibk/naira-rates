@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   CURRENCIES,
   CURRENCY_META,
+  amountIsNaira,
   clampAmount,
   rankQuotes,
   type Currency,
+  type Direction,
   type Mode,
   type Quote,
   type RatesResult,
@@ -17,6 +19,7 @@ const POLL_MS = 60_000;
 // Relative so it works at a domain root or in a subfolder; set NEXT_PUBLIC_API_BASE for local dev.
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 const DEFAULT_CURRENCY: Currency = "GBP";
+const DEFAULT_DIR: Direction = "in";
 const DEFAULT_MODE: Mode = "send";
 const DEFAULT_AMOUNT = 500;
 const DAY_MS = 86_400_000;
@@ -30,12 +33,30 @@ const money = (symbol: string, n: number) =>
 const FROM_PLACE: Record<Currency, string> = { GBP: "the UK", USD: "the US", CAD: "Canada" };
 
 /** Re-derives a quote for a new amount from its rate and fee, used while a fresh quote is loading. */
-function rescale(q: Quote, mode: Mode, amount: number): Quote {
-  const fee = q.fee ?? 0;
-  return mode === "send"
-    ? { ...q, pay: amount, received: Math.max(0, amount - fee) * q.rate }
-    : { ...q, received: amount, pay: amount / q.rate + fee };
+function rescale(q: Quote, mode: Mode, amount: number, dir: Direction): Quote {
+  if (dir === "in") {
+    const fee = q.fee ?? 0;
+    return mode === "send"
+      ? { ...q, pay: amount, received: Math.max(0, amount - fee) * q.rate }
+      : { ...q, received: amount, pay: amount / q.rate + fee };
+  }
+  // Going out the fee comes off the payout; same sums as make_quote_out() in lib.php.
+  const r = q.feeRule;
+  if (mode === "send") {
+    const gross = amount / q.rate;
+    const fee = r ? Math.max(r.min, r.pct * gross + r.fixed) : 0;
+    return { ...q, pay: amount, received: Math.max(0, gross - fee), fee: r ? fee : q.fee };
+  }
+  let gross = amount;
+  if (r) {
+    gross = (amount + r.fixed) / (1 - r.pct);
+    if (r.pct * gross + r.fixed < r.min) gross = amount + r.min;
+  }
+  return { ...q, received: amount, pay: gross * q.rate, fee: r ? gross - amount : q.fee };
 }
+
+/** A sensible round amount to carry across when the mode switches. */
+const roundCarry = (n: number, isNaira: boolean) => (isNaira ? Math.round(n / 1000) * 1000 : Math.ceil(n));
 
 function ago(iso: string, now: number): string {
   const diff = Math.max(0, now - Date.parse(iso));
@@ -87,6 +108,7 @@ function useTween(target: number, ms = 650): number {
 }
 
 export function RateBoard() {
+  const [dir, setDir] = useState<Direction>(DEFAULT_DIR);
   const [currency, setCurrency] = useState<Currency>(DEFAULT_CURRENCY);
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE);
   const [amountText, setAmountText] = useState(String(DEFAULT_AMOUNT));
@@ -97,8 +119,19 @@ export function RateBoard() {
   const [now, setNow] = useState(0);
   const loaded = useRef(false);
 
-  const amount = clampAmount(Number(amountText), mode);
+  const amount = clampAmount(Number(amountText), mode, dir);
   const meta = CURRENCY_META[currency];
+  // What is sent and what arrives, as currency formatters.
+  const fmtForeign = (n: number) => money(meta.symbol, n);
+  const fmtNaira = (n: number) => naira(n);
+  const fmtSend = dir === "in" ? fmtForeign : fmtNaira;
+  const fmtGet = dir === "in" ? fmtNaira : fmtForeign;
+  const sendSymbol = dir === "in" ? meta.symbol : "₦";
+  const getSymbol = dir === "in" ? "₦" : meta.symbol;
+  const sendName = dir === "in" ? meta.name : "Naira";
+  const getName = dir === "in" ? "Naira" : meta.name;
+  const place = FROM_PLACE[currency];
+  const rateText = (rate: number) => `${naira(rate, 2)} per ${meta.symbol}1`;
 
   // Fetch when the corridor, mode or amount changes (debounced), then keep polling.
   useEffect(() => {
@@ -110,7 +143,8 @@ export function RateBoard() {
       controller = new AbortController();
       setBusy(true);
       try {
-        const res = await fetch(`${API_BASE}api/rates.php?from=${currency}&mode=${mode}&amount=${amount}`, {
+        const dirParam = dir === "out" ? "dir=out&" : "";
+        const res = await fetch(`${API_BASE}api/rates.php?${dirParam}from=${currency}&mode=${mode}&amount=${amount}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(String(res.status));
@@ -138,7 +172,7 @@ export function RateBoard() {
       clearTimeout(first);
       clearInterval(poll);
     };
-  }, [currency, mode, amount]);
+  }, [dir, currency, mode, amount]);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -151,10 +185,10 @@ export function RateBoard() {
   }, []);
 
   // Data may lag the controls while a request is in flight; re-derive so figures always match what was typed.
-  const matches = !!data && data.currency === currency && data.mode === mode;
+  const matches = !!data && (data.direction ?? "in") === dir && data.currency === currency && data.mode === mode;
   const allQuotes = data && matches
     ? rankQuotes(
-        data.amount === amount ? data.quotes : data.quotes.map((q) => rescale(q, mode, amount)),
+        data.amount === amount ? data.quotes : data.quotes.map((q) => rescale(q, mode, amount, dir)),
         mode,
       )
     : [];
@@ -166,23 +200,43 @@ export function RateBoard() {
   const headline = best ? (mode === "send" ? best.received : best.pay) : 0;
   const shown = useTween(headline);
 
-  // Switching direction carries the current best result across, so the numbers stay comparable.
+  // Switching mode carries the current best result across, so the numbers stay comparable.
   const switchMode = (next: Mode) => {
     if (next === mode) return;
     if (best) {
-      const carried = next === "receive" ? Math.round(best.received / 1000) * 1000 : Math.ceil(best.pay);
-      setAmountText(String(clampAmount(carried, next)));
+      const carried = next === "receive" ? best.received : best.pay;
+      setAmountText(String(clampAmount(roundCarry(carried, amountIsNaira(dir, next)), next, dir)));
     } else {
-      setAmountText(String(clampAmount(NaN, next)));
+      setAmountText(String(clampAmount(NaN, next, dir)));
     }
     setMode(next);
   };
 
-  const prefix = mode === "send" ? meta.symbol : "₦";
+  // Switching direction starts again from that direction's usual amount.
+  const switchDir = (next: Direction) => {
+    if (next === dir) return;
+    setDir(next);
+    setMode("send");
+    setAmountText(String(clampAmount(NaN, "send", next)));
+  };
+
+  const prefix = mode === "send" ? sendSymbol : getSymbol;
   const displayAmount = amountText ? Number(amountText).toLocaleString("en-GB") : "";
 
   return (
     <>
+      <fieldset className="modes">
+        <legend className="modes-lead">Sending money</legend>
+        <label>
+          <input type="radio" name="dir" value="in" checked={dir === "in"} onChange={() => switchDir("in")} />
+          To Nigeria
+        </label>
+        <label>
+          <input type="radio" name="dir" value="out" checked={dir === "out"} onChange={() => switchDir("out")} />
+          From Nigeria
+        </label>
+      </fieldset>
+
       <fieldset className="modes">
         <legend className="modes-lead">Enter amount in</legend>
         <label>
@@ -193,7 +247,7 @@ export function RateBoard() {
             checked={mode === "send"}
             onChange={() => switchMode("send")}
           />
-          {meta.name} ({meta.symbol})
+          {sendName} ({sendSymbol})
         </label>
         <label>
           <input
@@ -203,7 +257,7 @@ export function RateBoard() {
             checked={mode === "receive"}
             onChange={() => switchMode("receive")}
           />
-          Naira (₦)
+          {getName} ({getSymbol})
         </label>
       </fieldset>
 
@@ -213,14 +267,18 @@ export function RateBoard() {
           <input
             inputMode="numeric"
             autoComplete="off"
-            aria-label={mode === "send" ? `Amount in ${meta.name.toLowerCase()}, what you send` : "Amount in naira, what arrives in Nigeria"}
+            aria-label={
+              mode === "send"
+                ? `Amount in ${sendName.toLowerCase()}, what you send`
+                : `Amount in ${getName.toLowerCase()}, what arrives in ${dir === "in" ? "Nigeria" : place}`
+            }
             value={displayAmount}
             onChange={(e) => setAmountText(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 8))}
           />
         </label>
 
         <fieldset className="corridors">
-          <legend className="sr-only">Sending from</legend>
+          <legend className="sr-only">{dir === "in" ? "Sending from" : "Sending to"}</legend>
           {CURRENCIES.map((c) => (
             <label key={c}>
               <input
@@ -253,44 +311,50 @@ export function RateBoard() {
           mode === "send" ? (
             <>
               <p className="note-lead">
-                {money(meta.symbol, amount)} sent from {FROM_PLACE[currency]} arrives as
+                {dir === "in"
+                  ? `${fmtSend(amount)} sent from ${place} arrives as`
+                  : `${fmtSend(amount)} sent from Nigeria arrives in ${place} as`}
               </p>
-              <span className="note-figure">{naira(Math.round(shown))}</span>
+              <span className="note-figure">{dir === "in" ? naira(Math.round(shown)) : fmtGet(shown)}</span>
               <p className="note-meta">
                 <span>
                   Best right now: <strong>{best.provider}</strong>
                 </span>
                 {runnerUp && (
                   <span>
-                    {naira(best.received - runnerUp.received)} more than {runnerUp.provider}
+                    {fmtGet(best.received - runnerUp.received)} more than {runnerUp.provider}
                   </span>
                 )}
-                <span>Rate {naira(best.rate, 2)}</span>
+                <span>{rateText(best.rate)}</span>
               </p>
             </>
           ) : (
             <>
               <p className="note-lead">
-                To get {naira(amount)} to Nigeria from {FROM_PLACE[currency]}, you pay
+                {dir === "in"
+                  ? `To get ${fmtGet(amount)} to Nigeria from ${place}, you pay`
+                  : `To get ${fmtGet(amount)} to ${place} from Nigeria, you pay`}
               </p>
-              <span className="note-figure">{money(meta.symbol, shown)}</span>
+              <span className="note-figure">{dir === "in" ? fmtSend(shown) : naira(Math.round(shown))}</span>
               <p className="note-meta">
                 <span>
                   Cheapest right now: <strong>{best.provider}</strong>
                 </span>
                 {runnerUp && (
                   <span>
-                    {money(meta.symbol, runnerUp.pay - best.pay)} less than {runnerUp.provider}
+                    {fmtSend(runnerUp.pay - best.pay)} less than {runnerUp.provider}
                   </span>
                 )}
-                <span>Rate {naira(best.rate, 2)}</span>
+                <span>{rateText(best.rate)}</span>
               </p>
             </>
           )
         ) : (
           <>
-            <p className="note-lead">Checking {currency} to naira rates</p>
-            <span className="note-figure">{mode === "send" ? "₦…" : `${meta.symbol}…`}</span>
+            <p className="note-lead">
+              {dir === "in" ? `Checking ${currency} to naira rates` : `Checking naira to ${currency} rates`}
+            </p>
+            <span className="note-figure">{mode === "send" ? `${getSymbol}…` : `${sendSymbol}…`}</span>
           </>
         )}
       </section>
@@ -298,14 +362,16 @@ export function RateBoard() {
       <section className="board" aria-labelledby="board-title">
         <div className="board-head">
           <h2 id="board-title">
-            {mode === "send" ? "Every provider, most naira first" : "Every provider, cheapest first"}
+            {mode === "send"
+              ? `Every provider, most ${getName.toLowerCase()} first`
+              : "Every provider, cheapest first"}
           </h2>
           <div>
             <p className="live">
               <span className="live-dot" data-busy={busy} aria-hidden="true" />
               {busy || !data ? "Updating" : `Updated ${ago(data.fetchedAt, now)}`}
             </p>
-            {data?.midMarket && matches && <p>Mid-market rate {naira(data.midMarket, 2)}</p>}
+            {data?.midMarket && matches && <p>Mid-market rate {rateText(data.midMarket)}</p>}
           </div>
         </div>
 
@@ -323,8 +389,9 @@ export function RateBoard() {
           <ol className="rows">
             {quotes.map((q, i) => {
               const stale = now - Date.parse(q.checkedAt) > DAY_MS;
-              const vsMid =
-                data?.midMarket && q.pay > 0 ? (q.received / (q.pay * data.midMarket) - 1) * 100 : null;
+              // How the amount that arrives compares with swapping at the mid-market rate.
+              const atMid = data?.midMarket && q.pay > 0 ? (dir === "in" ? q.pay * data.midMarket : q.pay / data.midMarket) : 0;
+              const vsMid = atMid > 0 ? (q.received / atMid - 1) * 100 : null;
               const vsMidText =
                 vsMid === null
                   ? null
@@ -344,7 +411,7 @@ export function RateBoard() {
                     {q.note && <small>{q.note}</small>}
                   </span>
                   <span className="received">
-                    {mode === "send" ? naira(q.received) : money(meta.symbol, q.pay)}
+                    {mode === "send" ? fmtGet(q.received) : fmtSend(q.pay)}
                     <small>
                       {mode === "send" ? "They get" : "You pay"}
                       {vsMidText && `, ${vsMidText}`}
@@ -353,7 +420,7 @@ export function RateBoard() {
                   <span className="details">
                     <span className="cell">
                       <span className="k">Rate</span>
-                      {naira(q.rate, 2)}
+                      {rateText(q.rate)}
                     </span>
                     <span className={`cell${stale ? " stale" : ""}`}>
                       <span className="k">Checked</span>

@@ -21,6 +21,15 @@ const LIMITS = [
     'send' => ['min' => 10, 'max' => 10000, 'fallback' => 500],
     'receive' => ['min' => 10000, 'max' => 20000000, 'fallback' => 1000000],
 ];
+/** Limits for transfers out of Nigeria: "send" is naira, "receive" is the foreign currency. */
+const LIMITS_OUT = [
+    'send' => ['min' => 10000, 'max' => 20000000, 'fallback' => 500000],
+    'receive' => ['min' => 10, 'max' => 10000, 'fallback' => 250],
+];
+/** Watched for transfers out of Nigeria: they send this way but publish no readable rate. */
+const WATCHED_OUT = [
+    ['name' => 'Afriex', 'url' => 'https://www.afriex.com'],
+];
 /** Mid-market is stored in history under this name. */
 const MID_MARKET = 'Mid-market';
 /** History readings older than this are deleted. */
@@ -309,6 +318,7 @@ function collect_rates(string $from, string $mode, int $amount): array
     $failed = array_values(array_diff($failed, array_column(WATCHED, 'name')));
 
     return [
+        'direction' => 'in',
         'currency' => $from,
         'mode' => $mode,
         'amount' => $amount,
@@ -320,9 +330,147 @@ function collect_rates(string $from, string $mode, int $amount): array
     ];
 }
 
-function result_cache_key(string $from, string $mode, int $amount): string
+function result_cache_key(string $from, string $mode, int $amount, string $dir = 'in'): string
 {
-    return "result:$from:$mode:$amount";
+    return $dir === 'in' ? "result:$from:$mode:$amount" : "result:$dir:$from:$mode:$amount";
+}
+
+/**
+ * Prices one transfer out of Nigeria. $rate is naira per unit of the foreign currency.
+ * $rule is a fee taken from the payout in the foreign currency: max(min, pct * amount + fixed).
+ * "send": $amount is naira paid in. "receive": $amount is the foreign currency that should arrive.
+ */
+function make_quote_out(string $mode, int $amount, string $provider, float $rate, ?array $rule, string $checkedAt, string $source): array
+{
+    $feeOf = fn(float $gross): float => $rule ? max($rule['min'], $rule['pct'] * $gross + $rule['fixed']) : 0.0;
+    if ($mode === 'send') {
+        $gross = $amount / $rate;
+        $fee = $feeOf($gross);
+        $received = max(0.0, $gross - $fee);
+        $pay = (float) $amount;
+    } else {
+        $gross = (float) $amount;
+        if ($rule) {
+            $gross = ($amount + $rule['fixed']) / (1 - $rule['pct']);
+            if ($rule['pct'] * $gross + $rule['fixed'] < $rule['min']) {
+                $gross = $amount + $rule['min'];
+            }
+        }
+        $fee = $gross - $amount;
+        $received = (float) $amount;
+        $pay = $gross * $rate;
+    }
+    $q = [
+        'provider' => $provider,
+        'rate' => $rate,
+        'fee' => $rule ? round($fee, 2) : null,
+        'received' => $received,
+        'pay' => $pay,
+        'checkedAt' => $checkedAt,
+        'source' => $source,
+    ];
+    if ($rule) {
+        $q['feeRule'] = $rule;
+    }
+    return $q;
+}
+
+/**
+ * Transfers out of Nigeria: naira to GBP, USD or CAD. Same result shape as collect_rates(),
+ * with "currency" naming the foreign currency and "direction" set to "out".
+ */
+function collect_rates_out(string $to, string $mode, int $amount): array
+{
+    $eversendSlug = ['GBP' => 'nigeria-to-uk', 'USD' => 'nigeria-to-us'][$to] ?? null;
+    $requests = [
+        'pesa' => ['url' => 'https://backend-api.prod.pesapeer.com/v2/public/currency-pairs', 'shared' => true],
+        // Wise's comparison feed carries the mid-market rate for the same pair; used for the "vs mid-market" figures.
+        'wise' => ['url' => "https://api.wise.com/v4/comparisons/?sourceCurrency=$to&targetCurrency=NGN&sendAmount=1000", 'shared' => true],
+        'er' => ['url' => "https://open.er-api.com/v6/latest/$to", 'shared' => true],
+    ];
+    if ($eversendSlug) {
+        $requests['eversend'] = ['url' => "https://eversend.co/send/$eversendSlug", 'shared' => true];
+    }
+    $bodies = fetch_all($requests);
+
+    $now = gmdate('Y-m-d\TH:i:s\Z');
+    $quotes = [];
+    $failed = [];
+
+    // Pesa: the NGN-to-X pair is quoted as X per naira.
+    $pesa = json_decode((string) $bodies['pesa'], true);
+    $pesaRate = 0.0;
+    foreach ((is_array($pesa) ? $pesa : []) as $pair) {
+        if (($pair['from_currency_code'] ?? '') === 'NGN' && ($pair['to_currency_code'] ?? '') === $to && ($pair['status'] ?? '') === 'ACTIVE') {
+            $r = (float) $pair['pesapeer_rate'];
+            $pesaRate = $r > 0 ? ($r < 1 ? 1 / $r : $r) : 0.0;
+        }
+    }
+    if ($pesaRate > 0) {
+        $quotes[] = make_quote_out($mode, $amount, 'Pesa', $pesaRate, null, $now, 'Pesa');
+    } else {
+        $failed[] = 'Pesa';
+    }
+
+    // Eversend: schema.org ExchangeRateSpecification (X per naira) plus the fee printed on the page.
+    if ($eversendSlug) {
+        $html = (string) $bodies['eversend'];
+        $evRate = 0.0;
+        if (preg_match_all('#<script type="application/ld\+json">(.*?)</script>#s', $html, $m)) {
+            foreach ($m[1] as $block) {
+                $json = json_decode($block, true);
+                foreach ([$json, $json['mainEntity'] ?? null] as $spec) {
+                    if (
+                        is_array($spec) && ($spec['@type'] ?? '') === 'ExchangeRateSpecification'
+                        && ($spec['currency'] ?? '') === 'NGN'
+                        && ($spec['currentExchangeRate']['priceCurrency'] ?? '') === $to
+                    ) {
+                        $evRate = (float) $spec['currentExchangeRate']['price'];
+                        break 2;
+                    }
+                }
+            }
+        }
+        $rule = null;
+        if (preg_match('#fee(?:<!-- -->)?\s*<strong[^>]*>([0-9.]+)% \+ [^0-9<]*([0-9.]+) \(min [^0-9<]*([0-9.]+)\)</strong>#', $html, $f)) {
+            $rule = ['pct' => (float) $f[1] / 100, 'fixed' => (float) $f[2], 'min' => (float) $f[3]];
+        }
+        if ($evRate > 0 && $rule) {
+            $quotes[] = make_quote_out($mode, $amount, 'Eversend', 1 / $evRate, $rule, $now, 'Eversend');
+        } else {
+            $failed[] = 'Eversend';
+        }
+    }
+
+    $midMarket = null;
+    $wise = json_decode((string) $bodies['wise'], true);
+    foreach ((is_array($wise) ? ($wise['providers'] ?? []) : []) as $p) {
+        $q = $p['quotes'][0] ?? null;
+        if ($q && !empty($q['isConsideredMidMarketRate']) && !empty($q['rate'])) {
+            $midMarket = (float) $q['rate'];
+            break;
+        }
+    }
+    if ($midMarket === null) {
+        $erData = json_decode((string) $bodies['er'], true);
+        if (($erData['result'] ?? '') === 'success' && isset($erData['rates']['NGN'])) {
+            $midMarket = (float) $erData['rates']['NGN'];
+        }
+    }
+
+    usort($quotes, fn($a, $b) => $mode === 'send' ? $b['received'] <=> $a['received'] : $a['pay'] <=> $b['pay']);
+
+    return [
+        'direction' => 'out',
+        'currency' => $to,
+        'mode' => $mode,
+        'amount' => $amount,
+        'midMarket' => $midMarket,
+        'quotes' => $quotes,
+        'failed' => $failed,
+        'missing' => WATCHED_OUT,
+        'fetchedAt' => $now,
+    ];
 }
 
 /* ---------- Rate history (SQLite, outside the cache) ---------- */

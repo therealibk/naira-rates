@@ -10,20 +10,26 @@ export const CURRENCY_META: Record<
   CAD: { symbol: "C$", name: "Canadian dollars", country: "Canada", iso2: "ca", label: "From Canada" },
 };
 
+export const DIRECTIONS = ["in", "out"] as const;
+/** "in": GBP/USD/CAD to Nigeria. "out": naira from Nigeria to the UK, US or Canada. */
+export type Direction = (typeof DIRECTIONS)[number];
+
 export const MODES = ["send", "receive"] as const;
-/** "send": the amount is what you send (GBP/USD/CAD). "receive": the amount is the naira the recipient should get. */
+/** "send": the amount is what you send. "receive": the amount is what the recipient should get. */
 export type Mode = (typeof MODES)[number];
 
 export type Quote = {
   provider: string;
-  /** Naira per 1 unit of the send currency. */
+  /** Naira per 1 unit of the foreign currency, in both directions. */
   rate: number;
-  /** Fee in the send currency, or null when the provider does not publish one. */
+  /** Fee in the foreign currency, or null when the provider does not publish one. */
   fee: number | null;
-  /** Naira the recipient gets. */
+  /** What the recipient gets: naira going in, foreign currency going out. */
   received: number;
-  /** Total you pay in the send currency, fee included. */
+  /** Total you pay, fee included: foreign currency going in, naira going out. */
   pay: number;
+  /** Going out: fee taken from the payout, max(min, pct × amount + fixed). */
+  feeRule?: { pct: number; fixed: number; min: number };
   /** When the provider's rate was collected (ISO string). */
   checkedAt: string;
   source: string;
@@ -31,9 +37,12 @@ export type Quote = {
 };
 
 export type RatesResult = {
+  /** Missing on answers cached before directions existed; treat as "in". */
+  direction?: Direction;
+  /** The foreign currency, in both directions. */
   currency: Currency;
   mode: Mode;
-  /** In the send currency for "send" mode, in naira for "receive" mode. */
+  /** In whatever is being sent for "send" mode, in whatever should arrive for "receive" mode. */
   amount: number;
   midMarket: number | null;
   quotes: Quote[];
@@ -51,13 +60,26 @@ export function isMode(v: string | null): v is Mode {
   return v === "send" || v === "receive";
 }
 
-export const AMOUNT_LIMITS: Record<Mode, { min: number; max: number; fallback: number }> = {
-  send: { min: 10, max: 10_000, fallback: 500 },
-  receive: { min: 10_000, max: 20_000_000, fallback: 1_000_000 },
+const FOREIGN_LIMITS = { min: 10, max: 10_000 };
+const NAIRA_LIMITS = { min: 10_000, max: 20_000_000 };
+
+/** Must match LIMITS and LIMITS_OUT in public/api/lib.php. */
+export const AMOUNT_LIMITS: Record<Direction, Record<Mode, { min: number; max: number; fallback: number }>> = {
+  in: {
+    send: { ...FOREIGN_LIMITS, fallback: 500 },
+    receive: { ...NAIRA_LIMITS, fallback: 1_000_000 },
+  },
+  out: {
+    send: { ...NAIRA_LIMITS, fallback: 500_000 },
+    receive: { ...FOREIGN_LIMITS, fallback: 250 },
+  },
 };
 
-export function clampAmount(n: number, mode: Mode = "send"): number {
-  const { min, max, fallback } = AMOUNT_LIMITS[mode];
+/** True when the amount typed for this direction and mode is in naira. */
+export const amountIsNaira = (dir: Direction, mode: Mode) => (dir === "in") === (mode === "receive");
+
+export function clampAmount(n: number, mode: Mode = "send", dir: Direction = "in"): number {
+  const { min, max, fallback } = AMOUNT_LIMITS[dir][mode];
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.min(max, Math.max(min, Math.round(n)));
 }
