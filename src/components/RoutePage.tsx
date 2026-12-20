@@ -185,8 +185,8 @@ export function RoutePage({ slug }: { slug: RouteSlug }) {
         photo={
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
-            src="/images/woman-yellow-phone-1200.webp"
-            srcSet="/images/woman-yellow-phone-800.webp 800w, /images/woman-yellow-phone-1200.webp 1200w, /images/woman-yellow-phone-1800.webp 1800w"
+            src="/images/woman-curls-phone-1200.webp"
+            srcSet="/images/woman-curls-phone-800.webp 800w, /images/woman-curls-phone-1200.webp 1200w, /images/woman-curls-phone-1800.webp 1800w"
             sizes="(min-width: 1280px) 1232px, calc(100vw - 48px)"
             width={1800}
             height={900}
