@@ -84,6 +84,16 @@ export function clampAmount(n: number, mode: Mode = "send", dir: Direction = "in
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+/**
+ * The amount as typed, for showing results: any positive amount, rounded to pennies (or kobo).
+ * Rates are only fetched within AMOUNT_LIMITS (clampAmount); outside them the board scales
+ * each app's rate and fee to this amount, so £1 shows £1's worth, not £10's.
+ */
+export function typedAmount(n: number, mode: Mode = "send", dir: Direction = "in"): number {
+  if (!Number.isFinite(n) || n <= 0) return AMOUNT_LIMITS[dir][mode].fallback;
+  return Math.round(n * 100) / 100;
+}
+
 /** Ranks quotes: most naira first when sending a fixed amount, cheapest first when the naira is fixed. */
 export function rankQuotes(quotes: Quote[], mode: Mode): Quote[] {
   return [...quotes].sort((a, b) => (mode === "send" ? b.received - a.received : a.pay - b.pay));

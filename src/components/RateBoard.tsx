@@ -12,6 +12,7 @@ import {
   CURRENCY_META,
   amountIsNaira,
   clampAmount,
+  typedAmount,
   rankQuotes,
   type Currency,
   type Direction,
@@ -129,7 +130,9 @@ export function RateBoard({
   const [now, setNow] = useState(0);
   const loaded = useRef(false);
 
-  const amount = clampAmount(Number(amountText), mode, dir);
+  // What the person typed (results are shown for this) and what the rates API is asked for (within its limits).
+  const amount = typedAmount(Number(amountText), mode, dir);
+  const apiAmount = clampAmount(amount, mode, dir);
   const meta = CURRENCY_META[currency];
   // What is sent and what arrives, as currency formatters.
   const fmtForeign = (n: number) => money(meta.symbol, n);
@@ -154,7 +157,7 @@ export function RateBoard({
       setBusy(true);
       try {
         const dirParam = dir === "out" ? "dir=out&" : "";
-        const res = await fetch(`${API_BASE}api/rates.php?${dirParam}from=${currency}&mode=${mode}&amount=${amount}`, {
+        const res = await fetch(`${API_BASE}api/rates.php?${dirParam}from=${currency}&mode=${mode}&amount=${apiAmount}`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(String(res.status));
@@ -182,7 +185,7 @@ export function RateBoard({
       clearTimeout(first);
       clearInterval(poll);
     };
-  }, [dir, currency, mode, amount]);
+  }, [dir, currency, mode, apiAmount]);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -240,7 +243,7 @@ export function RateBoard({
     if (next === mode) return;
     if (best) {
       const carried = next === "receive" ? best.received : best.pay;
-      setAmountText(String(clampAmount(roundCarry(carried, amountIsNaira(dir, next)), next, dir)));
+      setAmountText(String(typedAmount(roundCarry(carried, amountIsNaira(dir, next)), next, dir)));
     } else {
       setAmountText(String(clampAmount(NaN, next, dir)));
     }
@@ -285,6 +288,14 @@ export function RateBoard({
         ? `you get ${fmtGet(best.received - runnerUp.received)} more than with ${runnerUp.provider}`
         : `you pay ${fmtSend(runnerUp.pay - best.pay)} less than with ${runnerUp.provider}`
       : null;
+
+  // Rates are fetched within the API's limits and scaled to the typed amount; apps set their own limits too.
+  const outsideLimits =
+    amount < apiAmount
+      ? "Some apps have a minimum, so check yours accepts an amount this small."
+      : amount > apiAmount
+        ? "Some apps cap a single transfer, so check yours accepts an amount this large."
+        : null;
 
   // Round flag, currency code and a native dropdown, after AstroPay's converter.
   const FLAGS = { GBP: GB, USD: US, CAD: CA, NGN: NG } as const;
@@ -432,6 +443,7 @@ export function RateBoard({
               {best && edge ? (
                 <>
                   With <strong>{best.provider}</strong> {edge}.
+                  {outsideLimits && <> {outsideLimits}</>}
                 </>
               ) : (
                 "\u00a0"
